@@ -352,8 +352,1578 @@ details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
   </div>
 </div></section>
 
-<script src="engine.js"></script>
-<script src="mapa.js"></script>
-<script src="app.js"></script>
+<script>
+// ===== Motor de regras: dietas, bloqueios e montagem de pratos =====
+const N = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+const U = s => String(s ?? '').toUpperCase().replace(/\s+/g, ' ').trim();
+
+// Alimentos reconhecidos (chave, rótulo, regex em texto normalizado). Mais longos primeiro.
+const FOODS = [
+  ['queijo', 'QUEIJO', /QUEIJO|PARMESAO|MUSSARELA|MUCARELA|GRATINAD|RICOTA|REQUEIJAO|CATUPIRY/],
+  ['batata_doce', 'BATATA DOCE', /BATATAS? DOCES?/],
+  ['batata', 'BATATA', /BATATAS?\b/],
+  ['mandioquinha', 'MANDIOQUINHA', /MANDIOQUINHA|BATATA BAROA|BATATA SALSA/],
+  ['mandioca', 'MANDIOCA', /MANDIOCA|AIPIM|MACAXEIRA/],
+  ['inhame', 'INHAME', /INHAME|\bCARA\b/],
+  ['couve_flor', 'COUVE-FLOR', /COUVE[ -]?FLOR/],
+  ['couve', 'COUVE', /\bCOUVE\b/],
+  ['brocolis', 'BRÓCOLIS', /BROCOLI?S?\b/],
+  ['cenoura', 'CENOURA', /CENOURAS?/],
+  ['abobrinha', 'ABOBRINHA', /ABOBRINHAS?/],
+  ['abobora', 'ABÓBORA', /ABOBORA|CABOTIA|CABOTIAN/],
+  ['chuchu', 'CHUCHU', /CHUCHU/],
+  ['beterraba', 'BETERRABA', /BETERRABA/],
+  ['berinjela', 'BERINJELA', /BERINJELA|BERINGELA/],
+  ['vagem', 'VAGEM', /\bVAGE(M|NS)\b/],
+  ['ervilha', 'ERVILHA', /ERVILHAS?/],
+  ['milho', 'MILHO', /\bMILHO\b/],
+  ['repolho', 'REPOLHO', /REPOLHO/],
+  ['espinafre', 'ESPINAFRE', /ESPINAFRE/],
+  ['quiabo', 'QUIABO', /QUIABO/],
+  ['pimentao', 'PIMENTÃO', /PIMENTAO|PIMENTOES/],
+  ['jilo', 'JILÓ', /\bJILO\b/],
+  ['tomate', 'TOMATE', /TOMATES?\b/],
+  ['cebola', 'CEBOLA', /CEBOLAS?\b/],
+  ['alho', 'ALHO', /\bALHO\b/],
+  ['palmito', 'PALMITO', /PALMITO/],
+  ['azeitona', 'AZEITONA', /AZEITONAS?/],
+  ['cogumelo', 'COGUMELO', /COGUMELOS?|CHAMPIGNON|SHIMEJI|SHITAKE/],
+  ['pepino', 'PEPINO', /PEPINO/],
+  ['banana', 'BANANA', /BANANAS?\b/],
+  ['acelga', 'ACELGA', /ACELGA/],
+  ['amendoim', 'AMENDOIM', /AMENDOI[MN]/],
+  ['castanha', 'CASTANHAS E NOZES', /CASTANHAS?|\bNOZES\b|AMENDOAS?|OLEAGINOS/],
+  ['chocolate', 'CHOCOLATE', /CHOCOLATE|CACAU/],
+  ['salsa', 'SALSINHA', /SALSINHA|\bSALSA\b/],
+  ['macarrao', 'MACARRÃO', /MACARRAO|ESPAGUETE|TALHARIM|PENNE|FUSILLI|\bMASSAS?\b/],
+  ['arroz', 'ARROZ', /\bARROZ\b|RISOTO/],
+  ['feijao', 'FEIJÃO', /FEIJAO|FEIJOADA/],
+  ['lentilha', 'LENTILHA', /LENTILHA/],
+  ['grao_de_bico', 'GRÃO DE BICO', /GRAO DE BICO/],
+];
+const FOOD_LABEL = Object.fromEntries(FOODS.map(f => [f[0], f[1]]));
+const STARCH = ['batata', 'batata_doce', 'mandioquinha', 'mandioca', 'inhame', 'macarrao', 'arroz'];
+const GROUPS = { // palavras que bloqueiam grupos de itens
+  tuberculos: ['batata', 'batata_doce', 'mandioquinha', 'mandioca', 'inhame'],
+  leguminosas: ['feijao', 'lentilha', 'grao_de_bico', 'ervilha'],
+};
+// Antifermentativa: o que sai do prato (editável nas configurações)
+const ANTIFERM_DEFAULT = ['brocolis', 'couve_flor', 'repolho', 'couve', 'ervilha', 'milho', 'pimentao', 'pepino', 'feijao', 'lentilha', 'grao_de_bico', 'batata_doce'];
+
+const CAT = { // categorias de proteína / alérgenos
+  frutos_mar: /CAMARAO|\bLULAS?\b|POLVO|MARISCO|FRUTOS DO MAR|CRUSTACEO|\bSIRI\b|CARANGUEJO|MEXILHAO/,
+  peixe: /PEIXE|TILAPIA|SALMAO|MERLUZA|PESCADA|BACALHAU|\bATUM\b|SARDINHA|PESCADO|SAINT PETER|LINGUADO|ROBALO|TRUTA|\bCACAO\b/,
+  suina: /PORCO|SUIN[OA]|\bLOMBO\b|PERNIL|BACON|LINGUICA|CALABRESA|PRESUNTO|\bCOPA\b|SALSICHA|PANCETA|BISTECA|COSTELINHA|EMBUTIDO|TOUCINHO|SALAME/,
+  frango: /FRANGO|SOBRECOXA|\bCOXA\b|GALINHA|\bAVES?\b|CHESTER|\bPERU\b/,
+  bovina: /\bCARNES?\b|ALCATRA|PATINHO|MUSCULO|FRALDINHA|FALDINHA|\bACEM\b|COSTELA|BOLONHESA|MAMINHA|\bCUPIM\b|PICANHA|LAGARTO|COXAO|CONTRA ?FILE|MIGNON|ALMONDEGA|HAMBURGUER|\bBIFE\b|STROGONOFF DE CARNE|PALETA|\bVACA\b|GOULASH/,
+  ovo: /\bOVOS?\b|OMELETE|FRITADA|MAIONESE|SUFLE|EMPANAD|MILANESA|PARMEGIANA/,
+  soja: /\bSOJA\b|TOFU|\bPTS\b|SHOYU/,
+  lactose: /STROGONOFF|ESTROGONOFE|MOLHO BRANCO|BECHAMEL|QUEIJO|PARMESAO|MUSSARELA|MUCARELA|\bCREME\b|\bNATA\b|GRATINAD|LASANHA|CATUPIRY|REQUEIJAO|MANTEIGA|\bLEITE\b|\bPURES?\b|CREMOS[OA]|ALFREDO|PARMEGIANA|ESCONDIDINHO|SUFLE|IOGURTE|RICOTA/,
+  gluten: /MACARRAO|\bMASSAS?\b|ESPAGUETE|TALHARIM|PENNE|FUSILLI|LASANHA|\bPAO\b|\bPAES\b|FARINHA DE TRIGO|\bTRIGO\b|EMPANAD|MILANESA|CUSCUZ MARROQUINO|COUSCOUS|COUCOUS|NHOQUE|PANQUECA|\bTORTA\b|PASTEL|CROUTON|\bORZO\b|PANGRATTATO|PANGATRATO|ALMONDEGA|KIBE|QUIBE|YAKISOBA|CANELONE|RAVIOLI|CAPELETTI|SHOYU|PARMEGIANA|\bAVEIA\b|CEVADA|CENTEIO/,
+  pimenta: /PIMENTA|APIMENTAD|PICANTE|CURRY|CAJUN/,
+  // características que as dietas HAS, DM e HG bloqueiam
+  sodio: /EMBUTID|BACON|LINGUICA|CALABRESA|PRESUNTO|SALSICHA|SALAME|MORTADELA|PEPPERONI|CARNE SECA|CHARQUE|CARNE DE SOL|BACALHAU|SHOYU|MOLHO INGLES|MISSO|TEMPERO PRONTO|CALDO (DE CARNE |DE GALINHA )?EM CUBO|AZEITONA|PICLES|CONSERVA|PARMESAO|QUEIJO CURADO|FEIJOADA|DEFUMAD|SALGAD|BARBECUE|KETCHUP|MOSTARDA|TERIYAKI|NUGGET/,
+  acucar: /AGRIDOCE|CARAMEL|\bMEL\b|ACUCAR|LARANJA|ABACAXI|BARBECUE|TERIYAKI|\bDOCE\b|GOIABADA|MELADO|REDUCAO DE VINHO DO PORTO|ESPAGUETE DE ARROZ DOCE/,
+  gordura: /FRIT[OA]|EMPANAD|MILANESA|PARMEGIANA|BACON|PANCETA|TORRESMO|LINGUICA|CALABRESA|COSTELA|CUPIM|PICANHA|\bPELE\b|CREME DE LEITE|\bNATA\b|MAIONESE|GRATINAD|STROGONOFF|ESTROGONOFE|QUATRO QUEIJOS|MOLHO BRANCO|BECHAMEL|FONDUE|CROCANTE/,
+};
+const PROT_CATS = ['frutos_mar', 'peixe', 'suina', 'frango', 'bovina', 'ovo', 'soja'];
+const MOLHO_RX = /MOLHO|\bROTY\b|\bROTI\b|STROGONOFF|ESTROGONOFE|BOLONHESA|\bSUGO\b|MOQUECA|ENSOPAD|GOULASH|AO VINHO|DEMI ?GLACE|\bCALDO\b|RAGU/;
+const FRITO_RX = /FRIT[OA]|EMPANAD|MILANESA|PARMEGIANA|CROCANTE|A DORE/;
+const PRATO_UNICO_RX = /MACARRAO|ESPAGUETE|TALHARIM|PENNE|\bMASSA\b|LASANHA|RISOTO|NHOQUE|ESCONDIDINHO|PANQUECA|FEIJOADA|YAKISOBA|CANELONE|RAVIOLI|CAPELETTI|ARROZ CARRETEIRO|BAIAO|GALINHADA|PAELLA/;
+const LEG_EXPAND_DEFAULT = { 'SELETA DE LEGUMES': 'batata, cenoura, ervilha, vagem' };
+
+// Cortes / espécies: bloquear "TILÁPIA" não bloqueia todo peixe
+const SPECIFIC = {
+  peixe: ['TILAPIA', 'SALMAO', 'MERLUZA', 'PESCADA', 'BACALHAU', 'ATUM', 'SARDINHA', 'SAINT PETER', 'LINGUADO', 'ROBALO', 'TRUTA', 'CACAO', 'PANGA'],
+  bovina: ['ALCATRA', 'PATINHO', 'MUSCULO', 'FRALDINHA', 'ACEM', 'COSTELA', 'MAMINHA', 'CUPIM', 'PICANHA', 'LAGARTO', 'COXAO', 'CONTRA FILE', 'MIGNON', 'CARNE MOIDA', 'ALMONDEGA', 'FIGADO', 'CARNE SECA', 'CARNE DE SOL', 'BOLONHESA'],
+  frango: ['SOBRECOXA', 'COXA', 'PEITO', 'ASA', 'FRANGO A PASSARINHO'],
+  suina: ['PRESUNTO', 'BACON', 'LINGUICA', 'CALABRESA', 'LOMBO', 'PERNIL', 'SALSICHA', 'COPA', 'SALAME', 'COSTELINHA', 'PANCETA', 'BISTECA'],
+};
+const fixTypos = t => t.replace(/FALDINHA/g, 'FRALDINHA').replace(/LARGATO/g, 'LAGARTO').replace(/CONTRAFILE|CONTRA-FILE/g, 'CONTRA FILE').replace(/MOIDO/g, 'MOIDA');
+function specificNames(t) { t = ' ' + fixTypos(t) + ' '; const out = []; for (const c in SPECIFIC) for (const n of SPECIFIC[c]) if (new RegExp('\\b' + n + 'S?\\b').test(t)) out.push([c, n]); return out; }
+const CAT_LABEL = { frutos_mar: 'frutos do mar', peixe: 'peixe', suina: 'carne suína', frango: 'frango', bovina: 'carne bovina', ovo: 'ovo', soja: 'soja', lactose: 'lactose', gluten: 'glúten', pimenta: 'pimenta', sodio: 'item rico em sódio', acucar: 'item açucarado', gordura: 'item gorduroso', molho: 'molho', pure: 'purês', legumes: 'legumes' };
+const labelOf = k => k.startsWith('nm:') ? k.slice(3) : k.startsWith('molhoCat:') ? labelOf(k.slice(9)) + ' com molho' : CAT_LABEL[k] || FOOD_LABEL[k] || k;
+
+function scanFoods(t) { // t normalizado; retorna chaves encontradas, sem sobreposição
+  const found = []; let s = ' ' + t + ' ';
+  for (const [k, , rx] of FOODS) {
+    const g = new RegExp(rx.source, 'g');
+    if (g.test(s)) { found.push(k); s = s.replace(new RegExp(rx.source, 'g'), ' # '); }
+  }
+  return found;
+}
+function scanCats(t) {
+  let s = t.replace(/OMELETES? (DE SOJA|DE GRAO DE BICO|VEGAN[OA]?)/g, 'SOJA'); const out = new Set();
+  // carne de porco / carne de frango não contam como bovina
+  if (/CARNE (DE )?(PORCO|SUINA)/.test(s)) { out.add('suina'); s = s.replace(/CARNES? (DE )?(PORCO|SUINA)/g, ' '); }
+  if (/CARNE DE FRANGO/.test(s)) { out.add('frango'); s = s.replace(/CARNE DE FRANGO/g, ' '); }
+  if (/CARNE DE (PEIXE|SOJA)/.test(s)) { out.add(/PEIXE/.test(s) ? 'peixe' : 'soja'); s = s.replace(/CARNE DE (PEIXE|SOJA)/g, ' '); }
+  for (const k in CAT) if (CAT[k].test(s)) out.add(k);
+  return out;
+}
+
+// ---------- Cardápio ----------
+// opt: {prot, molho, acomp, leg, semLactose, pratoUnico (null=auto), tagsOn:[], tagsOff:[]}
+function analyzeOption(opt, menu) {
+  const prot = U(opt?.prot), molho = U(opt?.molho), acomp = U(opt?.acomp);
+  let leg = U(opt?.leg || '');
+  if (!leg || /^LEGUMES? DO DIA$/.test(N(leg))) leg = (menu.legDia || []).length ? 'LEGUMES (' + joinE(menu.legDia.map(U)) + ')' : 'LEGUMES DO DIA';
+  const nProt = N(prot), nMolho = N(molho), nAc = N(acomp), nLeg = N(leg);
+  const protCats = scanCats(nProt);
+  const tags = new Set([...protCats]); const molhoTags = scanCats(nMolho);
+  const acTags = scanCats(nAc);
+  if (opt?.semLactose) { tags.delete('lactose'); acTags.delete('lactose'); molhoTags.delete('lactose'); }
+  if (opt?.semGluten) { tags.delete('gluten'); acTags.delete('gluten'); molhoTags.delete('gluten'); }
+  (opt?.tagsOn || []).forEach(t => tags.add(t)); (opt?.tagsOff || []).forEach(t => tags.delete(t));
+  let legItems = scanFoods(nLeg);
+  const exp = Object.assign({}, LEG_EXPAND_DEFAULT, menu.legExpand || {});
+  for (const k in exp) if (nLeg.includes(N(k)) && !legItems.length) legItems = scanFoods(N(exp[k]));
+  if ((/LEGUMES DO DIA/.test(nLeg) || (!legItems.length && /LEGUMES|VERDURAS|SALTEAD/.test(nLeg))) && (menu.legDia || []).length) legItems = scanFoods(N(menu.legDia.join(', ')));
+  const main = PROT_CATS.find(c => protCats.has(c)) || (/BANANA|PALMITO|GRAO|LENTILHA|COGUMELO|TOFU/.test(nProt) ? 'vegetal' : '');
+  const pratoUnico = opt?.pratoUnico ?? PRATO_UNICO_RX.test(nProt + ' ' + nAc);
+  const protFoods = scanFoods(nProt + ' ' + N(molho));
+  if (/BOLONHESA|\bSUGO\b|POMODORO|MOLHO DE TOMATE|MOLHO VERMELHO|MOQUECA|\bRAGU\b|PARMEGIANA|ENSOPAD/.test(nProt + ' ' + N(molho)) && !protFoods.includes('tomate')) protFoods.push('tomate');
+  return {
+    molhoTags, raw: opt, names: specificNames(nProt).map(x => 'nm:' + x[1]), semLactose: !!opt?.semLactose, semGluten: !!opt?.semGluten,
+    prot, molho, acomp, leg, legItems, main,
+    protTags: tags, acompTags: acTags, acompFoods: scanFoods(nAc),
+    protFoods,
+    molhoEmbutido: MOLHO_RX.test(nProt), temMolho: !!molho || MOLHO_RX.test(nProt),
+    frito: FRITO_RX.test(nProt + ' ' + nMolho), pratoUnico,
+    acompEhPure: /PURE/.test(nAc),
+  };
+}
+
+// ---------- Dietas ----------
+function parseDiet(raw) {
+  const t = N(raw);
+  const d = { raw: U(raw), base: '', mods: new Set(), opcao: 0 };
+  if (/OPCAO ?2|OP\.? ?2/.test(t)) { d.base = 'GERAL'; d.opcao = 2; }
+  else if (/OPCAO ?1|OP\.? ?1/.test(t)) { d.base = 'GERAL'; d.opcao = 1; }
+  // dietas que a cozinha não monta como prato: ficam fora da contagem e dos pratos especiais
+  if (/LIQUID|GASTROPLAST|BARIATR|COLONOSCOP|PREPARO (DE |PARA )?(EXAME|COLON)|SEM RESIDUO|\bCLAR[AO]S?\b|ENTERAL|PARENTERAL|\bSONDA\b/.test(t)) d.base = 'LIQUIDA';
+  else if (/CREMOSA/.test(t)) d.base = 'CREMOSA';
+  else if (/PASTOSA/.test(t)) d.base = 'PASTOSA';
+  else if (/BRANDA|\bLEVE\b/.test(t)) d.base = 'BRANDA';
+  else if (/GERAL|LIVRE|NORMAL/.test(t)) d.base = 'GERAL';
+  else if (/JEJUM|\bZERO\b|\bNPO\b|ENTERAL|SUSPENS/.test(t)) d.base = 'JEJUM';
+  if (/\bDM\b|DIABET/.test(t)) d.mods.add('DM');
+  if (/\bHAS\b|HIPOSSOD/.test(t)) d.mods.add('HAS');
+  if (/\bHG\b|HIPOGORD|HIPOLIPID/.test(t)) d.mods.add('HG');
+  if (/ANTIFERMENT|HIPOFERMENT/.test(t)) d.mods.add('ANTIFERM');
+  if (/LAXATIV/.test(t)) d.mods.add('LAXATIVA');
+  if (/OBSTIPANTE/.test(t)) d.mods.add('OBSTIPANTE');
+  if (/LACTOSE/.test(t)) d.mods.add('SEM_LACTOSE');
+  if (/GLUTEN/.test(t)) d.mods.add('SEM_GLUTEN');
+  if (/APLV|ALPV/.test(t)) d.mods.add('APLV');
+  if (/VEGANA|VEGANO/.test(t)) d.mods.add('VEGANA');
+  else if (/VEGETARIAN|OVOLACTO|LACTOVEG/.test(t)) d.mods.add('VEGETARIANA');
+  if (/FRIA/.test(t)) d.mods.add('FRIA');
+  if (/VIP/.test(t)) d.mods.add('VIP');
+  if (!d.base && d.mods.size) d.base = 'GERAL';
+  return d;
+}
+
+// ---------- Restrições (bloqueios, alergias e observações do mapa) ----------
+const TRIG = /\b(SEM|ALERGIC[OA]S?( A| AO| AOS| A?S)?|ALERGIAS?( A| AO| AOS| AS| DE)?|INTOLERAN(TE|CIA)( A| AO| AOS| AS| DE)?|NAO (ENVIAR|MANDAR|COME|GOSTA( DE)?|ACEITA|CONSOME|PODE)|BLOQ(UEIO|UEAR|UEADO)?S?\.?:?|AVERSAO( A| AO)?|RESTRICAO( A| DE)?|EXCETO|EVITAR|RETIRAR|SUSPENDER)\b/g;
+const PREP_RX = /BEM PASSAD|MAL PASSAD|AO PONTO|EM PEDACO|ALIMENTOS CRUS|\bCRU[AS]?\b|\bCRUS\b|TEMPERATURA|\bQUENTE\b|\bFRIA?\b|GELAD/;
+const SOFT_RX = /ACEITA (AS |TODAS AS )?PREPARAC|TOLERA (AS )?PREPARAC|LIBERADO|PODE (COMER|RECEBER)/;
+const HIDDEN = ['lactose', 'gluten', 'ovo', 'soja', 'cebola', 'alho', 'pimenta', 'tomate'];
+/** obs: texto (linhas separadas por " / " ou quebra). implicit: cada linha já é um bloqueio (mapa em PDF). */
+function parseRestr(obsRaw, implicit) {
+  const t = N(obsRaw);
+  const r = { block: new Set(), alergia: /ALERG|APLV|ANAFIL|INTOLER|CELIAC/.test(t), autoext: /AUTO ?EXTERM|AUTOLES|RISCO DE SUICID/.test(t), vegetariano: /VEGETARIAN|LACTOVEG|OVOLACTO/.test(t), vegano: /VEGAN/.test(t), raw: U(obsRaw), scopes: [], acomp: [], soft: [], prep: [], requests: [] };
+  if (!t) return r;
+  for (const orig of U(obsRaw).split(/ \/ |\n/)) {
+    let line = fixTypos(N(orig)).trim(); if (!line) continue;
+    if (/ACOMPANHANTE|\bACOMP\b|\bAC\b/.test(line)) { r.acomp.push(orig.trim()); continue; }
+    if (isRequest(orig)) { r.requests.push(orig.trim()); continue; }
+    if (SOFT_RX.test(line)) { r.soft.push(line); continue; }
+    if (/APLV/.test(line)) r.block.add('lactose');
+    if (/CELIAC/.test(line)) r.block.add('gluten');
+    line = line.replace(/SOPAS? DE [A-Z ]+?(?=,|\+|$| SEM | E )/g, ' SOPA ');
+    // "SEM FRANGO/PEIXE COM MOLHO": só o molho dessas proteínas
+    line = line.replace(/(SEM|NAO ENVIAR)\s+([A-Z ,/]+?)\s+(COM|AO) MOLHOS?/g, (m, a, w) => { const c = scanCats(w); [...c].forEach(k => r.block.add('molhoCat:' + k)); if (!c.size) r.block.add('molho'); return ' '; });
+    const idx = []; let m; TRIG.lastIndex = 0;
+    while ((m = TRIG.exec(line))) idx.push([m.index, m.index + m[0].length]);
+    const scopes = [];
+    if (!idx.length) { if (implicit) scopes.push(line); }
+    for (let i = 0; i < idx.length; i++) scopes.push(line.slice(idx[i][1], i + 1 < idx.length ? idx[i + 1][0] : line.length));
+    for (const seg of scopes) for (let sc of seg.split(/,|\+|;|\s(?:E|OU)\s(?=SEM\b)/)) {
+      if (PREP_RX.test(sc)) { r.prep.push(sc.trim()); continue; }
+      sc = sc.split(/[.;\n()<>]|\/|\s-\s|\bPROTOCOLO\b|\bACEITA\b|\bOBS\b|\bPREFERE\b|\bENVIAR\b|\bSERVIR\b|\bTOLERA\b/)[0].trim();
+      if (!sc) continue;
+      r.scopes.push(sc);
+      applyScope(sc, r.block);
+    }
+  }
+  return r;
+}
+function applyScope(sc, block) {
+  let s = ' ' + sc + ' ';
+  if (/CARNES? VERMELHAS?/.test(s)) { block.add('bovina'); block.add('suina'); s = s.replace(/CARNES? VERMELHAS?/g, ' '); }
+  if (/CARNE BOVINA/.test(s)) { block.add('bovina'); s = s.replace(/CARNE BOVINA/g, ' '); }
+  const spec = specificNames(s), specCats = new Set(spec.map(x => x[0]));
+  spec.forEach(([, n]) => block.add('nm:' + n));
+  const cs = scanCats(s);
+  ['frutos_mar', 'peixe', 'suina', 'frango', 'bovina', 'soja', 'pimenta'].forEach(c => cs.has(c) && !specCats.has(c) && block.add(c));
+  if (/\bOVOS?\b|OMELETE/.test(s)) block.add('ovo');
+  if (/LACTEO|LATICIN|DERIVADOS DE LEITE|\bLEITE\b|LACTOSE/.test(s)) block.add('lactose');
+  if (/GLUTEN/.test(s)) block.add('gluten');
+  if (/\bMOLHOS?\b/.test(s)) block.add('molho');
+  if (/\bPURES?\b/.test(s)) {
+    if (/PURES? DE [A-Z]/.test(s)) { const f = scanFoods(s.replace(/.*PURES? DE /, '')); if (!f.length) block.add('pure'); }
+    else block.add('pure');
+  }
+  if (/TUBERCULO/.test(s)) GROUPS.tuberculos.forEach(k => block.add(k));
+  if (/LEGUMINOSA|GRAOS\b/.test(s)) GROUPS.leguminosas.forEach(k => block.add(k));
+  if (/\bLEGUMES\b|\bVERDURAS\b/.test(s) && !scanFoods(s).length) block.add('legumes');
+  if (/FRUTOS DO MAR/.test(s)) block.add('frutos_mar');
+  scanFoods(s).forEach(k => block.add(k));
+}
+
+// ---------- Condutas por causa clínica ----------
+// Cada condição: palavras que a identificam (na dieta ou nas observações) e o que sai do prato.
+// O que estiver no bloquinho de bloqueios do mapa é somado a isso.
+const CONDITIONS_DEFAULT = [
+  { nome: 'HIPOFERMENTATIVA', palavras: 'HIPOFERMENT, ANTIFERMENT', sai: 'brócolis, couve-flor, repolho, couve, ervilha, milho, pimentão, pepino, feijão, lentilha, grão de bico, batata doce, cebola' },
+  { nome: 'RESTRIÇÃO DE OXALATO', palavras: 'OXALATO', sai: 'espinafre, beterraba, acelga, couve, quiabo, batata doce, amendoim, castanhas, chocolate, soja, salsinha' },
+  { nome: 'PÓS-COLECISTECTOMIA', palavras: 'COLECISTECT, LISECTOMIA, COLECISTO', sai: 'gorduroso, salmão' },
+];
+function condBlocks(text) {
+  const b = new Set(), t = ' ' + N(text) + ' ';
+  if (/GORDUR|FRITUR/.test(t)) b.add('gordura');
+  if (/ACUCAR|DOCE/.test(t)) b.add('acucar');
+  if (/SODIO|\bSAL\b/.test(t)) b.add('sodio');
+  applyScope(t, b);
+  return b;
+}
+function matchConditions(text, conds) {
+  const t = N(text); const out = [];
+  for (const c of conds || CONDITIONS_DEFAULT) {
+    const words = String(c.palavras || '').split(',').map(w => N(w)).filter(Boolean);
+    if (words.some(w => t.includes(w))) out.push({ nome: U(c.nome), block: condBlocks(c.sai) });
+  }
+  return out;
+}
+
+// ---------- Pedido do nutricionista ("ENVIAR: PURÊ + CARNE GRELHADA + LEGUMES") ----------
+// Termos genéricos viram o item do dia: PROTEÍNA, LEGUMES, PURÊ, SOPA. O resto vai como está escrito.
+const REQ_RX = /(?:^|[^A-Z])(ENVIAR|MANDAR|SERVIR|OFERTAR|OFERECER|SOLICITAD[OA]|PEDIDO|MONTAR)\b\s*:?\s*(.+)$/;
+const NONPLATE_RX = /^(AGUA|SUCO|CHA|CAFE|GELATINA|FRUTAS?|LANCHE|BISCOITO|PAO|DESCARTAV|APENAS ITENS|ITENS DESCARTAV|COLHER|TALHER|UTENSIL|COPO|CANUDO|REFEIC|DIETA FRIA|EM TODAS|MAMAO|IOGURTE)/;
+const PLATE_WORD_RX = /PROTEINA|CARNE|FRANGO|PEIXE|TILAPIA|OMELETE|OVO|HAMBURGUER|ALMONDEGA|PURE|LEGUMES|ARROZ|FEIJAO|MACARRAO|MASSA|SOPA|CALDO|RISOTO|ESCONDIDINHO|POLENTA|BATATA|MANDIOQUINHA|ABOBORA|CUSCUZ|NHOQUE|PANQUECA|STROGONOFF|BIFE|FILE|PICADINHO/;
+function requestText(line) {
+  const t = N(line), u = U(line).normalize('NFC');
+  if (/\b(NAO|SEM|EVITAR|NUNCA)\s+(ENVIAR|MANDAR|SERVIR|OFERTAR)/.test(t)) return null;
+  let start = -1;
+  const m = REQ_RX.exec(t);
+  if (m) start = m.index + m[0].length - m[2].length;
+  else if (/^PREF/.test(t) && /\+/.test(t)) start = t.search(/[A-Z]/, 0) + (t.match(/^PREF\.?\s*:?\s*/) || [''])[0].length;
+  // composição com "+" sem negação (ex.: "MACARRÃO BEM MACIO + PROTEÍNA PASTOSA + LEGUMES A PONTO DE AMASSAR")
+  else if (/\+/.test(t) && !/\b(SEM|NAO|BLOQ\w*|ALERG\w*|INTOLER\w*|EXCETO|EVITAR|RETIRAR|RESTRI\w*)\b/.test(t)) start = (t.match(/^[-\s>]*/) || [''])[0].length;
+  if (start < 0) return null;
+  // mesmo tamanho de texto com e sem acento: recorta o original para manter os acentos
+  let body = (u.length === t.length ? u : t).slice(start).replace(/[<>]+/g, ' ').trim();
+  body = body.replace(/\s*(NO|NA|EM TODAS AS|EM TODA)\s+(ALMO[ÇC]O|JANTAR|REFEI\S*)\b.*$/i, '').trim();
+  const parts = body.split(/\s*\+\s*|\s*,\s*|\s+E\s+(?=[A-ZÀ-Ú])/).map(x => x.trim()).filter(Boolean);
+  const food = parts.filter(x => !NONPLATE_RX.test(N(x)));
+  if (!food.length || !food.some(x => PLATE_WORD_RX.test(N(x)))) return null;
+  return food;
+}
+function isRequest(line) { return !!requestText(line); }
+const ADULT_FORMS = { PASTOSA: ['PASTOSO', 'PASTOSA'], DESFIADA: ['DESFIADO', 'DESFIADA'], MOIDA: ['MOÍDO', 'MOÍDA'], TIRAS: ['EM TIRAS', 'EM TIRAS'], GRELHADA: ['GRELHADO', 'GRELHADO'.replace(/O$/, 'A')], ASSADA: ['ASSADO', 'ASSADA'], CUBOS: ['EM CUBOS', 'EM CUBOS'] };
+function protWithForm(main, prot, form) {
+  const base = { bovina: ['CARNE', 1], frango: ['FRANGO', 0], peixe: ['PEIXE', 0], suina: ['CARNE SUÍNA', 1] }[main];
+  if (!form) return prot;
+  if (!base) return prot + ' ' + ADULT_FORMS[form][0];
+  return base[0] + ' ' + ADULT_FORMS[form][base[1]];
+}
+const DM_SOUP_OK = ['abobrinha', 'chuchu', 'cenoura', 'berinjela', 'abobora', 'brocolis', 'couve_flor', 'vagem', 'espinafre', 'couve', 'repolho', 'tomate', 'cebola'];
+function resolveRequest(parts, ctx) {
+  const { menu, cfg, block, isDM, plate } = ctx; const out = [], notes = [];
+  for (const raw of parts) {
+    const t = N(raw);
+    const form = /PASTOS/.test(t) ? 'PASTOSA' : /DESFIAD/.test(t) ? 'DESFIADA' : /MOID/.test(t) ? 'MOIDA' : /TIRAS|ISCAS/.test(t) ? 'TIRAS' : /GRELHAD/.test(t) ? 'GRELHADA' : /ASSAD/.test(t) ? 'ASSADA' : /CUBOS/.test(t) ? 'CUBOS' : '';
+    if (/^PROTEINA/.test(t)) {   // "PROTEÍNA PASTOSA" → proteína do dia na forma pedida
+      const extra = U(raw).replace(/^PROTE[ÍI]NA( DO DIA)?/, '').replace(/PASTOS[OA]|DESFIAD[OA]|MO[ÍI]D[OA]|EM TIRAS|GRELHAD[OA]|ASSAD[OA]|EM CUBOS/, '').trim();
+      out.push((plate.parts.main ? protWithForm(plate.parts.main, plate.parts.chosenProt, form) : 'PROTEÍNA A DEFINIR') + (extra ? ' ' + extra : ''));
+      continue;
+    }
+    if (/^LEGUMES?\b/.test(t) && !scanFoods(t).length) {   // "LEGUMES A PONTO DE AMASSAR" → legumes do dia sem os bloqueados
+      const items = scanFoods(N((menu.legDia || []).join(', '))).filter(k => !block.has(k) && !block.has('af:' + k) && !(isDM && STARCH.includes(k)));
+      const mod = U(raw).replace(/^LEGUMES?( DO DIA)?/, '').trim();
+      out.push((items.length ? 'LEGUMES (' + joinE(items.map(k => FOOD_LABEL[k])) + ')' : 'LEGUMES DO DIA') + (mod ? ' ' + mod : ''));
+      continue;
+    }
+    if (/^PURES?\b/.test(t) && !/PURES? DE /.test(t)) {   // "PURÊ" → purê do dia
+      const cands = [plate.parts.acomp, menu.op1 && menu.op1.acomp, menu.op2 && menu.op2.acomp, menu.purePastosa || 'PURÊ DE BATATA'].filter(x => x && /PURE/.test(N(x)));
+      const ok = cands.find(c => !scanFoods(N(c)).some(k => block.has(k)) && !(isDM && scanFoods(N(c)).some(k => STARCH.includes(k)))) || (isDM ? 'PURÊ DE ABÓBORA' : 'PURÊ DE BATATA');
+      const mod = U(raw).replace(/^PUR[ÊE]S?/, '').trim();
+      out.push(U(ok).replace(/ SEM LACTOSE$/, '') + (block.has('lactose') ? ' SEM LACTOSE' : '') + (mod ? ' ' + mod : ''));
+      continue;
+    }
+    if (/^(SOPA|CALDO)\b/.test(t) && !/ DE /.test(t)) {   // "SOPA" → sopa do dia; diabético: sopa de legumes sem amido
+      const sopa = U(menu.sopa || '');
+      const sopaItems = scanFoods(N(sopa));
+      const sopaOkDM = sopa && sopaItems.length && sopaItems.every(k => DM_SOUP_OK.includes(k)) && !/MACARRAO|FEIJAO|MANDIOQUINHA|BATATA|MANDIOCA|ARROZ|LENTILHA|ERVILHA|MILHO/.test(N(sopa));
+      if (isDM && !sopaOkDM) { out.push(U(cfg.sopaDM || 'SOPA DE ABOBRINHA, CHUCHU, CENOURA E BERINJELA')); notes.push('Sopa para diabético'); }
+      else out.push(sopa ? (/^SOPA|^CALDO/.test(N(sopa)) ? sopa : 'SOPA DO DIA (' + sopa + ')') : 'SOPA DO DIA');
+      continue;
+    }
+    // item escrito pelo nutricionista: vai como está; avisa se bater com bloqueio
+    const tags = new Set([...scanCats(t), ...scanFoods(t), ...specificNames(t).map(x => 'nm:' + x[1])]);
+    const bad = [...tags].filter(k => block.has(k) && !['lactose', 'gluten', 'pimenta'].includes(k));
+    if (bad.length) notes.push('Pedido inclui ' + bad.map(labelOf).join(', ') + ', que está bloqueado: conferir');
+    out.push(U(raw));
+  }
+  return { txt: out.join(' + '), notes, conflict: notes.some(n => /bloqueado/.test(n)) };
+}
+
+// ---------- Linhas padrão (parte de cima da planilha) ----------
+const LINES = [
+  { id: 'G1', nome: 'GERAL OPÇÃO 1', base: 'GERAL', mods: [], opt: 1 },
+  { id: 'G2', nome: 'GERAL OPÇÃO 2', base: 'GERAL', mods: [], opt: 2 },
+  { id: 'GHAS', nome: 'GERAL HAS', base: 'GERAL', mods: ['HAS'] },
+  { id: 'GDM', nome: 'GERAL DM', base: 'GERAL', mods: ['DM'] },
+  { id: 'GHASDM', nome: 'GERAL HAS DM', base: 'GERAL', mods: ['HAS', 'DM'] },
+  { id: 'B', nome: 'BRANDA/LEVE', base: 'BRANDA', mods: [] },
+  { id: 'BDM', nome: 'BRANDA/LEVE DM', base: 'BRANDA', mods: ['DM'] },
+  { id: 'BDMHAS', nome: 'BRANDA/LEVE DM HAS', base: 'BRANDA', mods: ['DM', 'HAS'] },
+  { id: 'BHAS', nome: 'BRANDA/LEVE HAS', base: 'BRANDA', mods: ['HAS'] },
+  { id: 'P', nome: 'PASTOSA', base: 'PASTOSA', mods: [] },
+  { id: 'GHG', nome: 'GERAL HG', base: 'GERAL', mods: ['HG'] },
+];
+const PLATE_MODS = ['DM', 'HAS', 'HG'];
+function lineFor(d) {
+  if (!['GERAL', 'BRANDA', 'PASTOSA'].includes(d.base)) return null;
+  const extra = [...d.mods].filter(m => !PLATE_MODS.includes(m));
+  if (extra.length) return null;
+  const ms = [...d.mods].sort().join(',');
+  if (d.base === 'GERAL' && !ms) return d.opcao === 2 ? 'G2' : 'G1';
+  if (d.opcao === 2) return null; // opção 2 com modificador: prato especial
+  const l = LINES.find(l => l.base === d.base && l.mods.slice().sort().join(',') === ms && !l.opt);
+  return l ? l.id : null;
+}
+
+// ---------- Montagem do prato ----------
+function joinE(a) { a = a.filter(Boolean); return a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' E ' + a[a.length - 1]; }
+function formProt(o, base) {
+  const p = o.prot, n = N(p);
+  if (base === 'PASTOSA') {
+    if (o.pratoUnico) return p + ' (BEM COZIDO)';   // pastosa aceita macarrão; cremosa não
+    const m = { frango: 'FRANGO PASTOSO', bovina: 'CARNE PASTOSA', suina: 'CARNE PASTOSA', peixe: 'PEIXE PASTOSO', ovo: 'OMELETE PASTOSA', frutos_mar: 'PEIXE PASTOSO' };
+    return m[o.main] || p + ' (PASTOSO)';
+  }
+  if (base === 'BRANDA') {
+    if (/DESFIAD|MOID|BOLONHESA|PASTOS|EM TIRAS|ISCAS|CUBOS|STROGONOFF|OMELETE|RAGU|PICADINHO/.test(n)) return p;
+    if (o.main === 'peixe') return p + ' EM LASCAS';
+    if (['frango', 'bovina', 'suina'].includes(o.main)) return p + ' EM TIRAS';
+  }
+  return p;
+}
+function conflicts(tags, block) { return [...tags].filter(t => block.has(t)); }
+
+/**
+ * Monta o prato de um leito.
+ * menu: {op1, op2, veg, legDia[], reservasProt[], reservasPure[], purePastosa}
+ * cfg: {branddaSemMolho, antiferm[], dmSufixo, pastosaLegumes}
+ */
+function buildPlate(menu, cfg, diet, restr, forceLine) {
+  const A = analyzeOption(menu.op1, menu), B = analyzeOption(menu.op2, menu);
+  const V = analyzeOption({ prot: menu.veg || '', leg: menu.vegLeg || '' }, menu);
+  const changes = []; let review = false;
+  const block = new Set(restr.block);
+  (restr.condBlock || []).forEach(k => block.add(k));
+  const mods = diet.mods;
+  if (mods.has('SEM_LACTOSE') || mods.has('APLV')) block.add('lactose');
+  // hipossódica, diabetes e hipogordurosa: o prato não leva o que é rico em sódio, açucarado ou gorduroso
+  if (mods.has('HAS')) block.add('sodio');
+  if (mods.has('DM')) block.add('acucar');
+  if (mods.has('HG')) block.add('gordura');
+  if (mods.has('SEM_GLUTEN')) block.add('gluten');
+  if (mods.has('ANTIFERM')) (cfg.antiferm || ANTIFERM_DEFAULT).forEach(k => block.add('af:' + k));
+  if (mods.has('VEGANA') || restr.vegano) { block.add('ovo'); block.add('lactose'); }
+  const veg = mods.has('VEGETARIANA') || mods.has('VEGANA') || restr.vegetariano || restr.vegano;
+  const base = diet.base === 'BRANDA' || diet.base === 'PASTOSA' ? diet.base : 'GERAL';
+  const isDM = mods.has('DM'), isHG = mods.has('HG');
+  const semMolho = isHG || block.has('molho') || (base === 'BRANDA' && cfg.brandaSemMolho) || base === 'PASTOSA';
+
+  // 1) opção de partida
+  let order;
+  if (diet.opcao === 2) order = [B, A];
+  else if (diet.opcao === 1 && base === 'GERAL' && !isDM && !isHG) order = [A, B];
+  else if (base === 'GERAL' && !isDM && !isHG && ![...mods].some(m => !['LAXATIVA', 'OBSTIPANTE', 'ANTIFERM', 'SEM_LACTOSE', 'SEM_GLUTEN', 'APLV', 'HG_C'].includes(m))) order = [A, B];
+  else order = A.pratoUnico ? [B, A] : [A, B];
+  if (veg) order = [V];
+
+  // 2) escolher proteína sem conflito
+  const protTagsFor = (o, keepMolho) => {
+    const t = new Set(o.protTags);
+    if (o.main) t.add(o.main);
+    o.protFoods.forEach(f => t.add(f));
+    o.names.forEach(f => t.add(f));
+    if (keepMolho && o.temMolho) { t.add('molho'); if (o.main) t.add('molhoCat:' + o.main); }
+    if (keepMolho && o.molho) o.molhoTags.forEach(x => t.add(x));
+    return t;
+  };
+  const optName = o => o === A ? 'Opção 1' : o === B ? 'Opção 2' : o === V ? 'Vegetariano' : 'Reserva';
+  // "TILÁPIA OU FRANGO": testa o prato inteiro e depois cada alternativa
+  const variants = o => {
+    if (!/\sOU\s/.test(N(o.prot))) return [o];
+    const parts = o.raw.prot.split(/\s+ou\s+/i).map(part => Object.assign(analyzeOption({ ...o.raw, prot: part }, menu), { parent: o }));
+    const pc = restr.prefCats || new Set();
+    const liked = parts.filter(x => pc.has(x.main));
+    // preferência do mapa escolhe a alternativa; nas dietas especiais (branda/pastosa) vai só uma
+    if (liked.length) return [...liked, o, ...parts.filter(x => !liked.includes(x))];
+    if (base !== 'GERAL') return [...parts, o];
+    return [o, ...parts];
+  };
+  let chosen = null, protText = '', molhoText = '', protNote = [];
+  outer: for (const o0 of order) {
+    if (!o0.prot) continue;
+    for (const o of variants(o0)) {
+      if (isHG && o.frito) continue;
+      const full = conflicts(protTagsFor(o, true), block);
+      const core = conflicts(protTagsFor(o, false), block);
+      const embMolho = o.molhoEmbutido;
+      if (!full.length && !(semMolho && embMolho && base !== 'PASTOSA')) { chosen = o; molhoText = semMolho ? '' : o.molho; break outer; }
+      if (!core.length && !embMolho) { chosen = o; molhoText = ''; if (o.molho) { protNote.push('SEM ' + (N(o.molho).startsWith('MOLHO') ? U(o.molho) : 'MOLHO')); } break outer; }
+      if (o === o0) changes.push(`${optName(o0)} não serve (${[...new Set(full)].map(labelOf).join(', ') || 'preparo'})`);
+    }
+  }
+  if (!chosen) {
+    let reservas = veg ? (menu.reservasVeg || ['OMELETE', 'PROTEÍNA DE SOJA']) : (menu.reservasProt || []).slice();
+    const pc = restr.prefCats || new Set();
+    if (pc.size) reservas = reservas.slice().sort((x, y) => (pc.has(analyzeOption({ prot: y }, menu).main) ? 1 : 0) - (pc.has(analyzeOption({ prot: x }, menu).main) ? 1 : 0));
+    for (const r of reservas) {
+      const o = analyzeOption({ prot: r }, menu);
+      if (!conflicts(protTagsFor(o, false), block).length && !(isHG && o.frito)) { chosen = o; changes.push('Proteína de reserva: ' + U(r)); review = true; break; }
+    }
+  }
+  if (!chosen) { protText = 'PROTEÍNA A DEFINIR'; review = true; changes.push('Nenhuma proteína do cardápio é compatível'); }
+  else {
+    protText = formProt(chosen, base);
+    if (base === 'PASTOSA' && menu.protPastosa && !veg) {
+      const o = analyzeOption({ prot: menu.protPastosa }, menu);
+      if (!conflicts(protTagsFor(o, false), block).length) protText = U(menu.protPastosa);
+    }
+    if (molhoText) protText += ' ' + (/^(AO|COM|NO|NA|EM|E)\b/.test(N(molhoText)) ? molhoText : (/ COM /.test(N(protText)) ? 'E ' : 'COM ') + molhoText);
+    if (chosen.parent && conflicts(protTagsFor(chosen.parent, false), block).length) changes.push('Só ' + U(chosen.prot) + ' (a outra alternativa está bloqueada)');
+  }
+  const chosenBase = chosen && (chosen.parent || chosen);
+  if (chosenBase && chosenBase !== order[0] && !veg) changes.unshift('Usada a proteína da ' + optName(chosenBase));
+  if (protNote.length) changes.push('Molho retirado');
+
+  // 3) acompanhamento / purê
+  let acompText = '';
+  const src = chosenBase && (chosenBase === A || chosenBase === B || chosenBase === V) ? chosenBase : (order[0] || A);
+  const pureOk = name => {
+    const f = scanFoods(N(name));
+    if (block.has('pure') && /PURE/.test(N(name))) return false;
+    if (f.some(k => block.has(k) || block.has('af:' + k))) return false;
+    if (isDM && f.some(k => STARCH.includes(k))) return false;
+    if (block.has('gluten') && CAT.gluten.test(N(name)) && ![A, B].some(o => o.semGluten && N(o.acomp) === N(name))) return false;
+    if (['sodio', 'acucar', 'gordura'].some(k => block.has(k) && CAT[k].test(N(name)))) return false;
+    return true;
+  };
+  const wantCarb = !(isDM) && !(base === 'PASTOSA' && chosenBase && chosenBase.pratoUnico);
+  if (wantCarb) {
+    let cand = [];
+    if (base === 'PASTOSA') {
+      cand = [src.acompEhPure ? src.acomp : '', (src === A ? B : A).acompEhPure ? (src === A ? B : A).acomp : '', menu.purePastosa || 'PURÊ DE BATATA', ...(menu.reservasPure || [])];
+    } else {
+      const others = [A, B].filter(o => o !== src);
+      if (src.acomp) cand = [src.acomp, ...others.map(o => o.acomp), ...(menu.reservasPure || [])];
+      else if (src === V || base === 'BRANDA') cand = [...others.map(o => o.acomp), ...(menu.reservasPure || [])];
+      else cand = []; // prato único sem acompanhamento (ex.: macarrão à bolonhesa)
+      if (base === 'BRANDA' && !src.acompEhPure) { const p = others.find(o => o.acompEhPure); if (p) cand.unshift(p.acomp); }
+    }
+    cand = cand.filter(Boolean);
+    for (const c of cand) {
+      if (!pureOk(c)) continue;
+      if (isDM && base === 'PASTOSA' && scanFoods(N(c)).some(k => STARCH.includes(k))) continue;
+      acompText = U(c);
+      if (c !== cand[0]) changes.push('Acompanhamento trocado: ' + U(cand[0]) + ' → ' + acompText);
+      break;
+    }
+    if (!acompText && cand.length) { changes.push('Sem acompanhamento compatível'); }
+    if (acompText && block.has('lactose') && /PURE/.test(N(acompText))) {
+      const o = [A, B].find(o => N(o.acomp) === N(acompText));
+      if (!(o && (menu.op1.semLactose && o === A || menu.op2.semLactose && o === B))) { acompText += ' SEM LACTOSE'; changes.push('Purê sem lactose'); }
+    }
+  } else if (src.acomp) changes.push('DM: sem ' + U(src.acomp));
+
+  // 4) legumes
+  let legText = '';
+  const legSrc = src;
+  const items = legSrc.legItems;
+  const rmLeg = it => block.has(it) || block.has('af:' + it) || (isDM && STARCH.includes(it));
+  if (block.has('legumes')) { changes.push('Sem legumes'); }
+  else if (items.length) {
+    const keep = items.filter(i => !rmLeg(i)), gone = items.filter(rmLeg);
+    if (!gone.length) legText = legSrc.leg;
+    else if (keep.length) { legText = 'LEGUMES (' + joinE(keep.map(k => FOOD_LABEL[k])) + ')'; changes.push('Legumes sem ' + joinE(gone.map(k => FOOD_LABEL[k]))); }
+    else changes.push('Legumes retirados (' + joinE(gone.map(k => FOOD_LABEL[k])) + ')');
+  } else legText = legSrc.leg;
+  if (base === 'PASTOSA') legText = cfg.pastosaLegumes === false ? '' : (legText ? 'LEGUMES BATIDOS' : '');
+  else if (base === 'BRANDA' && legText && !/MACIOS|COZID/.test(N(legText)) && cfg.brandaLegMacios) legText = legText.replace(/^LEGUMES/, 'LEGUMES MACIOS');
+
+  // 5) texto
+  const parts = [protText, acompText, legText].filter(Boolean);
+  // prato único (ex.: macarrão à bolonhesa) já tem o carboidrato no nome
+  if (chosen && chosen.pratoUnico && !chosen.acomp) { /* ok */ }
+  let txt = parts.join(' + ');
+  const suf = [];
+  if (isDM && cfg.dmSufixo) suf.push(cfg.dmSufixo);
+  if (semMolho && isHG) suf.push('SEM MOLHO');
+  if (protNote.length && !isHG && !block.has('molho')) suf.push(...protNote);
+
+  // alergias que não dá para conferir só pelo nome do prato
+  const hidden = ['lactose', 'gluten', 'ovo', 'soja', 'peixe', 'frutos_mar', 'pimenta', 'cebola', 'alho', 'tomate'].filter(k => block.has(k));
+  if (restr.alergia && hidden.length) { review = true; }
+  return { semGluten: !!(chosenBase && chosenBase.semGluten), parts: { prot: protText, acomp: acompText, leg: legText, main: chosen ? chosen.main : '', chosenProt: chosen ? U(chosen.prot) : '' }, semLactose: !!(chosenBase && chosenBase.semLactose), txt, suf, changes, review, veg, block: [...block].filter(k => !k.startsWith('af:')), hidden };
+}
+
+function dietLabel(d) {
+  const base = d.base === 'BRANDA' ? (/LEVE/.test(N(d.raw)) && !/BRANDA/.test(N(d.raw)) ? 'LEVE' : 'BRANDA') : d.base;
+  const extra = { APLV: 'APLV', ANTIFERM: /HIPOFERMENT/.test(N(d.raw)) ? 'HIPOFERMENTATIVA' : 'ANTIFERMENTATIVA', SEM_LACTOSE: 'SEM LACTOSE', SEM_GLUTEN: 'SEM GLÚTEN', VEGETARIANA: 'VEGETARIANA', VEGANA: 'VEGANA', LAXATIVA: 'LAXATIVA', OBSTIPANTE: 'OBSTIPANTE', FRIA: 'FRIA', VIP: 'VIP' };
+  const order = ['HAS', 'DM', 'HG', 'APLV', 'ANTIFERM', 'LAXATIVA', 'OBSTIPANTE', 'SEM_LACTOSE', 'SEM_GLUTEN', 'VEGETARIANA', 'VEGANA', 'FRIA', 'VIP'];
+  return ['DIETA', base, ...order.filter(m => d.mods.has(m)).map(m => extra[m] || m)].join(' ');
+}
+
+// ---------- Linhas padrão: texto ----------
+function lineText(menu, cfg, id) {
+  const l = LINES.find(x => x.id === id);
+  const d = { raw: l.nome, base: l.base, mods: new Set(l.mods), opcao: l.opt || 0 };
+  const p = buildPlate(menu, cfg, d, { block: new Set(), alergia: false });
+  return p.txt + (p.suf.length ? ' - ' + p.suf.join(' / ') : '');
+}
+
+// ---------- Processar o mapa inteiro ----------
+const IGNORE_OBS = /^(-|\.|0|NAO|NENHUMA?|SEM OBS(ERVACAO|ERVACOES)?|N\/A|NA|OK|PADRAO)$/;
+// modificadores que não mudam a linha da contagem se o prato do dia não for afetado
+const SOFT_MODS = ['LAXATIVA', 'OBSTIPANTE', 'ANTIFERM', 'SEM_LACTOSE', 'SEM_GLUTEN', 'APLV', 'HG_C'];
+const PREF_PLATE_RX = /GRELHAD|COZID|DESFIAD|MOID|MACI|REFORC|PASSAD|POUCA QUANTIDADE|RAMEKIN|SEM MOLHO|EM TIRAS|PICADINH|SALPICAO/;
+function lineSoft(d) {
+  const d2 = { ...d, mods: new Set([...d.mods].filter(m => !SOFT_MODS.includes(m))) };
+  return lineFor(d2);
+}
+/**
+ * Avalia um leito: conta na linha padrão ou monta prato especial.
+ * Regra: só vira especial se o bloqueio/alergia/intolerância coincide (ou pode coincidir) com o prato do dia.
+ */
+function evaluate(b, menu, cfg) {
+  const d = parseDiet(b.dieta);
+  let obs = U(b.obs || '');
+  if (IGNORE_OBS.test(N(obs))) obs = '';
+  const r = parseRestr(obs, !!b.implicit);
+  const pref = U(b.pref || '').split(' / ').filter(x => PREF_PLATE_RX.test(N(x))).join(' / ');
+  r.prefCats = new Set([...scanCats(N(b.pref || ''))].filter(c => PROT_CATS.includes(c)));
+  const conds = matchConditions(b.dieta + ' / ' + obs, cfg.conditions);
+  r.condBlock = conds.flatMap(c => [...c.block]);
+  if (conds.some(c => c.block.has('gordura'))) d.mods.add('HG_C');
+  const dObs = parseDiet(obs.replace(/SEM LACTOSE|SEM GLUTEN|SEM GLÚTEN|INTOLERANTE.*/g, ''));
+  dObs.mods.forEach(m => { if (['ANTIFERM', 'LAXATIVA', 'OBSTIPANTE', 'VEGETARIANA', 'VEGANA'].includes(m)) d.mods.add(m); });
+  if (b.emJejum) return { kind: 'other', key: 'JEJUM' };
+  let semDieta = false;
+  // sem conduta no mapa: não se supõe dieta nenhuma; o leito vai para o alerta
+  if (!b.dieta || !String(b.dieta).trim() || b.semDieta) return { kind: 'other', key: 'SEM DIETA PRESCRITA', note: obs };
+  if (!d.base && conds.length) d.base = 'GERAL';
+  if (!d.base) return { kind: 'other', key: d.raw || '(sem dieta)' };
+  if (['LIQUIDA', 'CREMOSA', 'JEJUM'].includes(d.base) || d.mods.has('FRIA')) return { kind: 'other', key: d.raw };
+  const line = lineSoft(d);
+  const p = buildPlate(menu, cfg, d, r);
+  const why = [];
+  if (!line) why.push('dieta sem linha padrão');
+  // pedido explícito do nutricionista (bloqueios, preferência ou observação da copeira)
+  const reqLines = [...r.requests, ...String(b.pref || '').split(' / '), ...String(b.copeira || '').split(' / ')].filter(Boolean);
+  let req = null, reqSrc = null;
+  for (const l of reqLines) { const parts = requestText(l); if (parts) { reqSrc = U(l); req = resolveRequest(parts, { menu, cfg, block: new Set([...p.block, ...(r.condBlock || [])]), isDM: d.mods.has('DM'), plate: p }); break; } }
+  if (req) { p.txt = req.txt; p.suf = []; p.changes = ['Montado conforme o pedido do nutricionista', ...req.notes]; if (req.conflict) p.review = true; }
+  const full = p.txt + (p.suf.length ? ' - ' + p.suf.join(' / ') : '');
+  if (req) why.push('pedido do nutricionista');
+  else if (line && N(full) !== N(lineText(menu, cfg, line))) why.push('bloqueio coincide com o prato');
+  // ingredientes que podem estar escondidos no preparo
+  const possible = HIDDEN.filter(k => p.block.includes(k)).filter(k => !(k === 'lactose' && p.semLactose) && !(k === 'gluten' && p.semGluten));
+  if (possible.length) why.push('pode haver ' + possible.map(labelOf).join(', ') + ' no preparo');
+  if (r.autoext) why.push('protocolo de autoextermínio');
+  if (d.mods.has('VEGETARIANA') || d.mods.has('VEGANA') || r.vegetariano || r.vegano) why.push('vegetariano');
+  if (b.forceSpecial) why.push('marcado manualmente');
+  if (cfg.prefGeraEspecial && pref) why.push('preferência de preparo');
+  const companion = r.acomp.length ? r.acomp : null;
+  if (!why.length) {
+    if (semDieta) return { kind: 'other', key: 'DIETA NÃO INFORMADA NO MAPA', note: obs, companion };
+    return { kind: 'count', line, note: [conds.map(c => c.nome).join(', '), obs].filter(Boolean).join(' - '), companion };
+  }
+  let tail = reqSrc ? obs.split(' / ').filter(x => N(x) !== N(reqSrc)).join(' / ') : obs;
+  if (r.autoext && !/DESCARTAV/.test(N(obs))) tail = tail + ' - ' + (cfg.autoextTexto || 'ENVIAR APENAS ITENS DESCARTÁVEIS E COLHERES DE INOX');
+  const pref2 = reqSrc ? pref.split(' / ').filter(x => N(x) !== N(reqSrc)).join(' / ') : pref;
+  if (pref2) tail += (tail ? ' - ' : '') + (/^PREF/.test(N(pref2)) ? '' : 'PREF.: ') + pref2;
+  return { kind: 'special', companion, sp: { leito: String(b.leito).trim(), andar: b.andar || '', dieta: semDieta ? 'DIETA (NÃO INFORMADA NO MAPA)' : [dietLabel(d), ...conds.map(c => c.nome).filter(n => { const L = N(dietLabel(d)), M = N(n); return !(L.includes(M) || (/FERMENT/.test(M) && /FERMENT/.test(L))); })].join(' '), prato: p.txt + (p.suf.length ? ' - ' + p.suf.join(' / ') : ''), obs: tail, changes: p.changes, review: p.review || possible.length > 0 || semDieta, reason: why.join('; '), block: p.block.map(labelOf), hidden: possible.map(labelOf), line } };
+}
+function classify(beds, menu, cfg) {
+  const counts = Object.fromEntries(LINES.map(l => [l.id, 0]));
+  const others = {}, specials = [], quiet = [];
+  const add = (k) => others[k] = (others[k] || 0) + 1;
+  for (const b of beds) {
+    const e = evaluate(b, menu, cfg);
+    if (e.kind === 'other') { add(e.key); if (e.note) quiet.push({ leito: b.leito, andar: b.andar || '', dieta: e.key, obs: e.note }); }
+    else if (e.kind === 'count') { counts[e.line]++; if (e.note) quiet.push({ leito: String(b.leito), andar: b.andar || '', dieta: LINES.find(l => l.id === e.line).nome, obs: e.note }); }
+    else specials.push(e.sp);
+    if (e.companion) {
+      const obsAc = e.companion.map(x => x.replace(/ACOMPANHANTE|\bACOMP\b|\bAC\b/g, '').trim()).join(' / ');
+      const eAc = evaluate({ leito: String(b.leito) + 'AC', dieta: 'DIETA GERAL', obs: obsAc, implicit: true, andar: b.andar }, menu, cfg);
+      if (eAc.kind === 'special') { eAc.sp.obs = 'ACOMPANHANTE ' + eAc.sp.obs; specials.push(eAc.sp); }
+      else quiet.push({ leito: String(b.leito) + 'AC', andar: b.andar || '', dieta: 'ACOMPANHANTE', obs: 'ACOMPANHANTE ' + obsAc });
+    }
+  }
+  const byBed = (a, b) => String(a.leito).localeCompare(String(b.leito), 'pt', { numeric: true });
+  specials.sort(byBed); quiet.sort(byBed);
+  return { counts, others, specials, quiet };
+}
+
+// ---------- Pediatria: todo leito sai como prato especial ----------
+const PED_FORMS = {
+  TIRAS: { m: 'EM TIRAS', f: 'EM TIRAS' }, DESFIADA: { m: 'DESFIADO', f: 'DESFIADA' }, MOIDA: { m: 'MOÍDO', f: 'MOÍDA' },
+  PASTOSA: { m: 'PASTOSO', f: 'PASTOSA' }, GRELHADA: { m: 'GRELHADO EM TIRAS', f: 'GRELHADA EM TIRAS' }, ASSADA: { m: 'ASSADO EM TIRAS', f: 'ASSADA EM TIRAS' },
+};
+function pedForm(d, idadeMeses, texto, cfg) {
+  const t = N(texto);
+  if (/PASTOS/.test(t) || d.base === 'PASTOSA') return ['PASTOSA', d.base === 'PASTOSA' ? 'dieta pastosa' : 'pedido no mapa'];
+  if (/DESFIAD/.test(t)) return ['DESFIADA', 'pedido no mapa'];
+  if (/MOID/.test(t)) return ['MOIDA', 'pedido no mapa'];
+  if (idadeMeses != null && idadeMeses < (cfg.pedIdadeDesfiada ?? 24)) return ['DESFIADA', 'menor de 2 anos'];
+  if (/EM TIRAS|ISCAS/.test(t)) return ['TIRAS', 'pedido no mapa'];
+  if (/GRELHAD/.test(t)) return ['GRELHADA', 'pedido no mapa'];
+  if (/ASSAD/.test(t)) return ['ASSADA', 'pedido no mapa'];
+  if (d.base === 'BRANDA') return [cfg.pedBranda || 'DESFIADA', 'dieta branda/leve'];
+  return [cfg.pedGeral || 'TIRAS', 'padrão'];
+}
+function pedProtName(main, chosenProt, form) {
+  const base = { bovina: ['CARNE', 'f'], frango: ['FRANGO', 'm'], peixe: ['PEIXE', 'm'], suina: ['CARNE SUÍNA', 'f'] }[main];
+  if (main === 'ovo') return chosenProt;
+  if (!base) return chosenProt + ' ' + PED_FORMS[form].m;
+  return base[0] + ' ' + PED_FORMS[form][base[1]];
+}
+/** bed: {leito, dieta, obs, pref, copeira, idadeMeses, implicit}. menu: cardápio com pedProt/pedAcomp/pedLeg. */
+function buildPed(bed, menu, cfg) {
+  const d = parseDiet(bed.dieta);
+  const ACRX = /ACOMPANHANTE|\bACOMP\b|\bAC\b/;
+  const allObs = U(bed.obs || '').split(' / ');
+  const acLines = allObs.filter(x => ACRX.test(N(x)));
+  const obs = allObs.filter(x => !ACRX.test(N(x))).join(' / '), pref = U(bed.pref || ''), cop = U(bed.copeira || '');
+  const r = parseRestr(obs, !!bed.implicit);
+  const idade = bed.idadeMeses;
+  const notes = [obs, pref ? (/^PREF/.test(N(pref)) ? pref : 'PREF.: ' + pref) : '', cop].filter(Boolean).join(' - ');
+  if (!bed.dieta || !String(bed.dieta).trim()) return { kind: 'other', key: 'SEM DIETA PRESCRITA' };
+  if (!d.base) d.base = 'OUTRA';
+  if (bed.emJejum) return { kind: 'other', key: 'JEJUM' };
+  if (/APLV/.test(N(obs))) d.mods.add('APLV');
+  ['ANTIFERM', 'LAXATIVA', 'OBSTIPANTE'].forEach(m => parseDiet(obs).mods.has(m) && d.mods.add(m));
+  const label = bed.dieta ? dietLabel(d) : 'DIETA (NÃO INFORMADA NO MAPA)';
+  if (['LIQUIDA', 'CREMOSA', 'JEJUM'].includes(d.base) || d.mods.has('FRIA')) return { kind: 'other', key: U(bed.dieta) };
+  if (d.base === 'OUTRA')
+    return { kind: 'special', sp: { leito: bed.leito, idadeMeses: idade, dieta: label, prato: '', obs: notes, plate: U(bed.dieta || label), bloq: obs, prefTxt: [pref, cop].filter(Boolean).join(' - '), block: [...r.block].map(labelOf), text: U(bed.dieta || label) + (notes ? ' - ' + notes : ''), review: true, changes: ['Dieta sem prato: conferir'], reason: 'dieta ' + (bed.dieta || 'não informada') } };
+  // "CARNE OU FRANGO": a primeira é a padrão, a segunda é a troca
+  const alts = String(menu.pedProt || '').split(/\s+ou\s+|\s*\/\s*|,\s*/i).map(x => x.trim()).filter(Boolean);
+  // preferência do mapa (ex.: "PREF.: FRANGO GRELHADO") vira a proteína padrão
+  const pcat = [...scanCats(N(pref))].filter(c => PROT_CATS.includes(c));
+  const liked = alts.findIndex(x => pcat.includes(analyzeOption({ prot: x }, menu).main));
+  if (liked > 0) alts.unshift(...alts.splice(liked, 1));
+  const mk = prot => ({ prot, acomp: menu.pedAcomp || 'PURÊ DE BATATA', leg: menu.pedLeg || 'LEGUMES MACIOS' });
+  const pm = { ...menu, op1: alts[0] ? mk(alts[0]) : (menu.op2 || {}), op2: alts[1] ? mk(alts[1]) : alts[0] ? (menu.op2 || {}) : (menu.op1 || {}) };
+  const d2 = { ...d, base: d.base === 'PASTOSA' ? 'PASTOSA' : 'GERAL', mods: new Set([...d.mods].filter(m => m !== 'HG')) };
+  r.prefCats = new Set([...scanCats(N(pref))].filter(c => PROT_CATS.includes(c)));
+  r.condBlock = matchConditions((bed.dieta || '') + ' / ' + obs, cfg.conditions).flatMap(c => [...c.block]);
+  const p = buildPlate(pm, cfg, d2, r);
+  const [form, why] = pedForm(d, idade, obs + ' ' + pref + ' ' + cop, cfg);
+  const reqLines = [...r.requests, ...pref.split(' / '), ...cop.split(' / ')].filter(Boolean);
+  for (const l of reqLines) {
+    const parts = requestText(l); if (!parts) continue;
+    const rq = resolveRequest(parts, { menu: pm, cfg, block: new Set([...p.block, ...(r.condBlock || [])]), isDM: d.mods.has('DM'), plate: p });
+    const pratoR = rq.txt;
+    return { kind: 'special', companion: acLines.join(' / '), sp: { leito: bed.leito, idadeMeses: idade, dieta: label, prato: pratoR, obs: notes, plate: `${label}: ${pratoR}`, bloq: obs.split(' / ').filter(x => N(x) !== N(l)).join(' / '), prefTxt: [pref, cop].filter(x => x && N(x) !== N(l)).join(' - '), text: `${label}: ${pratoR}`, review: rq.conflict || p.review, changes: ['Montado conforme o pedido do nutricionista', ...rq.notes], reason: '', hidden: [], block: p.block.map(labelOf) } };
+  }
+  const prot = p.parts.main || p.parts.chosenProt ? pedProtName(p.parts.main, p.parts.chosenProt, form) : 'PROTEÍNA A DEFINIR';
+  let leg = p.parts.leg;
+  if (d.base === 'PASTOSA') leg = leg ? 'LEGUMES BATIDOS' : '';
+  else if (leg && !menu.pedLeg && /^LEGUMES \(/.test(leg)) leg = leg.replace(/^LEGUMES/, 'LEGUMES MACIOS');
+  const prato = [prot, p.parts.acomp, leg].filter(Boolean).join(' + ') + (p.suf.length ? ' - ' + p.suf.join(' / ') : '');
+  const possible = HIDDEN.filter(k => p.block.includes(k));
+  const companion = acLines.join(' / ');
+  const prefTxt = [pref ? (/^PREF/.test(N(pref)) ? pref : 'PREF.: ' + pref) : '', cop].filter(Boolean).join(' - ');
+  return { kind: 'special', companion, sp: { leito: bed.leito, idadeMeses: idade, dieta: label, prato, obs: notes, plate: `${label}: ${prato}`, bloq: obs, prefTxt, text: `${label}: ${prato}${notes ? ' - ' + notes : ''}`, review: p.review || possible.length > 0 || !bed.dieta, changes: [`Proteína ${PED_FORMS[form].f.toLowerCase()} (${why})`, ...p.changes.map(c => c.replace('Opção 1', 'proteína principal').replace('Opção 2', '2ª proteína'))], reason: '', hidden: possible.map(labelOf), block: p.block.map(labelOf) } };
+}
+
+// Acompanhante (AC) na pediatria: prato de adulto com o cardápio do dia
+function buildCompanion(leito, acompTxt, menu, cfg) {
+  const obs = U(acompTxt).replace(/\bACOMPANHANTE\b|\bACOMP\b|\bAC\b/g, '').replace(/^\W+/, '').trim();
+  const r = parseRestr(obs, true);
+  const p = buildPlate(menu, cfg, { raw: 'DIETA GERAL', base: 'GERAL', mods: new Set(), opcao: 0 }, r);
+  const bloq = 'ACOMPANHANTE: ' + obs;
+  return { leito: String(leito) + 'AC', idadeMeses: null, dieta: 'DIETA GERAL', prato: p.txt, plate: 'DIETA GERAL: ' + p.txt + (p.suf.length ? ' - ' + p.suf.join(' / ') : ''), bloq, prefTxt: '', block: p.block.map(labelOf), changes: p.changes, review: p.review || HIDDEN.some(k => p.block.includes(k)), hidden: HIDDEN.filter(k => p.block.includes(k)).map(labelOf), acomp: true };
+}
+
+const ENGINE = { requestText, resolveRequest, CONDITIONS_DEFAULT, matchConditions, buildCompanion, buildPed, evaluate, HIDDEN, N, U, FOODS, FOOD_LABEL, CAT, CAT_LABEL, LINES, ANTIFERM_DEFAULT, scanFoods, scanCats, analyzeOption, parseDiet, parseRestr, buildPlate, lineText, classify, dietLabel, labelOf, joinE };
+if (typeof module !== 'undefined') module.exports = ENGINE;
+
+</script>
+<script>
+// ===== Leitura do PDF "Controle Dietoterápico - Copeira" =====
+// Recebe as linhas de texto (já agrupadas por altura) e devolve os leitos.
+// Nome do paciente e do acompanhante são descartados aqui e nunca saem deste arquivo.
+const MAPA = (() => {
+  const N = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+
+  // itens de texto do pdf.js → linhas [{y, cells:[{x,s}], text}]
+  function groupLines(items) {
+    const its = items.filter(i => i.str && i.str.trim()).map(i => ({ x: i.transform[4], y: i.transform[5], s: i.str }));
+    its.sort((a, b) => b.y - a.y || a.x - b.x);
+    const lines = [];
+    for (const it of its) {
+      const l = lines.find(l => Math.abs(l.y - it.y) <= 2.5);
+      if (l) l.cells.push(it); else lines.push({ y: it.y, cells: [it] });
+    }
+    lines.sort((a, b) => b.y - a.y);
+    for (const l of lines) {
+      l.cells.sort((a, b) => a.x - b.x);
+      // o relatório repete o rodapé sobreposto; remove células duplicadas
+      l.cells = l.cells.filter((c, i, a) => !a.slice(0, i).some(d => d.s === c.s && Math.abs(d.x - c.x) < 2));
+      l.text = l.cells.map(c => c.s).join(' ').replace(/\s+/g, ' ').trim();
+    }
+    return lines;
+  }
+
+  const MEALS = { ALMOCO: 'almoco', JANTAR: 'jantar', CAFE: 'cafe', DESJEJUM: 'cafe', LANCHE: 'lanche', COLACAO: 'lanche', CEIA: 'ceia', MERENDA: 'lanche' };
+  const BED_RX = /^(\d{2,4}[A-Z]{0,2})\s+\d{5,9}\s+\d\d\/\d\d\/\d{4}/;
+  const SKIP_RX = /^(CONTROLE DIETOTERAPICO|REFERENCIA|APOSENTO|FILIACAO|NAN |IMPRESSO EM|PAGINA:|ACEITACAO|_{5,}|DATA REGISTRO|NR PRESCRICAO)/;
+
+  // pages: array de arrays de linhas (de groupLines)
+  function parse(pages) {
+    const out = { andar: '', servico: '', referencia: '', beds: [] };
+    let bed = null, sec = null;
+    for (const lines of pages) for (const l of lines) {
+      const t = N(l.text);
+      if (!t) continue;
+      let m;
+      if ((m = t.match(/^ANDAR:\s*(.*?)\s*SERVICO:\s*(.*)$/))) { out.andar ||= l.text.replace(/^Andar:\s*/i, '').replace(/\s*Servi[çc]o:.*$/i, '').trim(); out.servico ||= MEALS[N(m[2]).split(' ')[0]] || N(m[2]).toLowerCase(); continue; }
+      if ((m = t.match(/^REFERENCIA\s+(\d\d\/\d\d\/\d{4})/))) { out.referencia ||= m[1]; continue; }
+      if ((m = t.match(BED_RX))) {
+        // só a idade é guardada (em meses); nome e data de nascimento são descartados
+        const dn = [...t.matchAll(/(\d\d)\/(\d\d)\/(\d{4})/g)].map(x => x.slice(1).map(Number));
+        let idadeMeses = null;
+        if (dn.length >= 2) { const [bd, bm, by] = dn[dn.length - 1]; const ref = out.referencia ? out.referencia.split('/').map(Number) : null; const now = ref ? new Date(ref[2], ref[1] - 1, ref[0]) : new Date(); idadeMeses = (now.getFullYear() - by) * 12 + (now.getMonth() + 1 - bm) - (now.getDate() < bd ? 1 : 0); if (idadeMeses < 0 || idadeMeses > 1500) idadeMeses = null; }
+        bed = { leito: m[1], idadeMeses, dieta: '', pref: [], bloq: [], copeira: [], alergias: [], jejum: null, isolamento: /\sS\s+INT\s/.test(' ' + t + ' ') };
+        out.beds.push(bed); sec = 'nome'; continue;
+      }
+      if (!bed) continue;
+      if (/PREVISAO DE ALTA|ALTA PREVISTA|SEM PREVISAO DE ALTA/.test(t) || (sec === 'nome' && !/^DATA REGISTRO/.test(t))) { continue; }
+      if (/^DATA REGISTRO/.test(t)) { sec = 'alergia'; continue; }
+      if (/^CONDUTA DIETOTERAPICA/.test(t)) { sec = 'dieta'; continue; }
+      if (/^PREFERENCIA:/.test(t)) { sec = 'pref'; continue; }
+      if (/^BLOQUEIOS:/.test(t)) { sec = 'bloq'; continue; }
+      if (/^OBSERVACAO COPEIRA/.test(t)) { sec = 'copeira'; continue; }
+      if (/^JEJUM:?/.test(t)) { sec = 'jejum'; const r = t.replace(/^JEJUM:?\s*/, ''); if (!r) continue; }
+      if (SKIP_RX.test(t)) continue;
+      if (sec === 'alergia') {
+        // colunas: data/hora | tipo | alergia
+        const tipo = l.cells.filter(c => c.x > 100 && c.x < 200).map(c => c.s).join(' ');
+        const alg = l.cells.filter(c => c.x >= 200).map(c => c.s).join(' ').trim();
+        if (alg && !/MEDICAMENTO/i.test(N(tipo))) bed.alergias.push({ tipo: tipo.trim(), texto: alg });
+      } else if (sec === 'dieta') {
+        const d = l.text.replace(/^\d{5,}\s*/, '').trim();
+        if (d) bed.dieta = bed.dieta ? bed.dieta + ' ' + d : d;
+      } else if (sec === 'jejum') {
+        const ds = l.text.match(/(\d\d\/\d\d\/\d{4})\s+(\d\d:\d\d)(?::\d\d)?\s+(\d\d\/\d\d\/\d{4})\s+(\d\d:\d\d)/);
+        if (ds) bed.jejum = { ini: ds[1] + ' ' + ds[2], fim: ds[3] + ' ' + ds[4] };
+      } else if (['pref', 'bloq', 'copeira'].includes(sec)) {
+        bed[sec].push(l.text.trim());
+      }
+    }
+    return out;
+  }
+
+  // Filtra as linhas da refeição ("Almoço- ...") e limpa marcas
+  function forMeal(lines, meal) {
+    const keep = [];
+    for (let s of lines) {
+      const n = N(s);
+      const m = n.match(/^(ALMOCO|JANTAR|CAFE|DESJEJUM|LANCHE|COLACAO|CEIA|MERENDA)\s*-/);
+      if (m && MEALS[m[1]] !== meal) continue;
+      s = s.replace(/^\s*(Almo[çc]o|Jantar|Caf[ée]|Desjejum|Lanche|Cola[çc][ãa]o|Ceia|Merenda)\s*-\s*/i, '').replace(/^\s*-\s*/, '');
+      s = s.replace(/[<>]{1,3}/g, ' ').replace(/\s+/g, ' ').trim();
+      if (s) keep.push(s);
+    }
+    return keep;
+  }
+  const toDate = s => { const m = s.match(/(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d)/); return m ? new Date(+m[3], m[2] - 1, +m[1], +m[4], +m[5]) : null; };
+
+  // Converte o leito do PDF no formato usado pelo motor
+  // isFood: função que diz se a alergia é de alimento (alergias a remédio ficam de fora)
+  function toBed(b, meal, dateIso, andar, isFood) {
+    const bloq = forMeal(b.bloq, meal), pref = forMeal(b.pref, meal), cop = forMeal(b.copeira, meal);
+    const alg = b.alergias.filter(a => !isFood || isFood(a.texto)).map(a => 'ALERGIA A ' + a.texto);
+    let emJejum = false;
+    if (b.jejum && dateIso) {
+      const [y, m, d] = dateIso.split('-').map(Number);
+      const t = new Date(y, m - 1, d, meal === 'almoco' ? 12 : 18, 0);
+      const i = toDate(b.jejum.ini), f = toDate(b.jejum.fim);
+      emJejum = i && f && t >= i && t <= f;
+    }
+    return { leito: b.leito, dieta: b.dieta, obs: [...alg, ...bloq].join(' / '), pref: pref.join(' / '), copeira: cop.join(' / '), andar, jejum: b.jejum ? `${b.jejum.ini} → ${b.jejum.fim}` : '', emJejum, semDieta: !b.dieta, implicit: true, idadeMeses: b.idadeMeses };
+  }
+
+  return { groupLines, parse, forMeal, toBed };
+})();
+if (typeof module !== 'undefined') module.exports = MAPA;
+
+</script>
+<script>
+{
+const E = ENGINE;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const br = iso => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
+const brShort = iso => br(iso).slice(0, 5);
+const MEAL = { almoco: 'ALMOÇO', jantar: 'JANTAR' };
+
+const DEF_CFG = {
+  reservasProt: ['FILÉ DE FRANGO GRELHADO', 'ALCATRA GRELHADA', 'TILÁPIA GRELHADA', 'OMELETE'],
+  reservasVeg: ['OMELETE', 'PROTEÍNA DE SOJA'],
+  reservasPure: ['PURÊ DE BATATA', 'PURÊ DE MANDIOQUINHA', 'PURÊ DE ABÓBORA', 'ARROZ BRANCO'],
+  purePastosa: 'PURÊ DE BATATA',
+  dmSufixo: 'SEM BATATA E SEM MANDIOQUINHA',
+  brandaSemMolho: true, pastosaLegumes: true,
+  antiferm: E.ANTIFERM_DEFAULT.slice(),
+  legExpand: { 'SELETA DE LEGUMES': 'batata, cenoura, ervilha, vagem' },
+  autoextTexto: 'ENVIAR APENAS ITENS DESCARTÁVEIS E COLHERES DE INOX',
+  prefGeraEspecial: false,
+  sopaDM: 'SOPA DE ABOBRINHA, CHUCHU, CENOURA E BERINJELA',
+  conditions: E.CONDITIONS_DEFAULT.map(c => ({ ...c })),
+  // Marmitas de término de jejum. [PROTEÍNA] vira CARNE/FRANGO na forma certa; [LEGUMES] e [SOPA] vêm do cardápio
+  jjTpl: {
+    G: 'ARROZ + FEIJÃO + [PURÊ] + [LEGUMES] + [PROTEÍNA]',
+    B: 'ARROZ + CALDO OU SOPA [SOPA] + LEGUMES MACIOS + [PROTEÍNA DESFIADA]',
+    BDM: 'ARROZ INTEGRAL + [PROTEÍNA DESFIADA] + CALDO DE FEIJÃO OU [SOPA DM]',
+    DM: 'ARROZ INTEGRAL + [PROTEÍNA] + [LEGUMES]',
+    PF: 'PURÊ PASTOSO + [PROTEÍNA PASTOSA] + SOPA CREMOSA [SOPA] - SERVIR FRIA',
+    HG: 'ARROZ + FEIJÃO + [PURÊ] SEM MANTEIGA + [LEGUMES] + [PROTEÍNA GRELHADA] SEM MOLHO',
+  },
+};
+const emptyOpt = () => ({ prot: '', molho: '', acomp: '', leg: '', semLactose: false, semGluten: false, pratoUnico: null, tagsOn: [], tagsOff: [] });
+const emptyMenu = () => ({ op1: emptyOpt(), op2: emptyOpt(), legDia: '', sopa: '', salada: '', veg: '', ped: '', pedExtraQtd: 2, pedExtraTxt: '', pedExtra2Qtd: 0, pedExtra2Txt: '', pedProt: '', pedAcomp: '', pedLeg: '', pedMassa: '', protPastosa: '' });
+
+const S = { date: today(), meal: new Date().getHours() < 15 ? 'almoco' : 'jantar', menu: emptyMenu(), cfg: structuredClone(DEF_CFG),
+  beds: [], floors: [], extraBeds: [], force: {}, ovrBl: {}, ovrCount: {}, ovrSp: {}, delSp: {}, manual: [], res: null,
+  ped: { beds: [], floors: [], ovrSp: {}, ovrBl: {}, del: {} }, jj: newJJ() };
+function newJJ() { return { cir: 30, nas: 0, col: 0, gas: 0, est: { G: 0, B: 0, BDM: 0, DM: 0, PF: 0, HG: 0 }, prot: 'CARNE', protBy: {}, pure: 'PURÊ DE BATATA', ovr: {}, qOvr: {} }; }
+
+// ---------- armazenamento (db compartilhado; senão, este navegador) ----------
+let db = null, saveT = null, loading = false;
+const ls = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const menuKey = () => `menus/${S.date}_${S.meal}`;
+async function readDoc(path) {
+  if (db) { const s = await db.doc(path).get(); return s.exists ? s.data() : null; }
+  return ls.get('cd:' + path);
+}
+async function writeDoc(path, data) { if (db) await db.doc(path).set(data); else ls.set('cd:' + path, data); }
+function setSync(t) { $('sync').textContent = t; }
+async function loadMenu() {
+  loading = true; setSync('Carregando cardápio…');
+  let timer = setTimeout(() => setSync('Sem resposta do armazenamento. Você pode preencher; vai salvar quando voltar.'), 10000);
+  try {
+    const key = menuKey(), d = await readDoc(key);
+    if (S.dirty === key) { loading = false; clearTimeout(timer); setSync('Cardápio em edição.'); queueSave(); renderAll(); return; }
+    S.menu = Object.assign(emptyMenu(), d ? structuredClone(d) : {});
+    S.menu.op1 = Object.assign(emptyOpt(), S.menu.op1); S.menu.op2 = Object.assign(emptyOpt(), S.menu.op2);
+    setSync(d ? `Cardápio de ${br(S.date)} · ${MEAL[S.meal].toLowerCase()}` : `${br(S.date)} · ${MEAL[S.meal].toLowerCase()}: cardápio ainda não lançado`);
+  } catch (e) { setSync('Não consegui ler o cardápio salvo (' + (e.message || e.code || 'erro') + ').'); }
+  clearTimeout(timer); loading = false;
+  fillMenuForm(); renderAll();
+}
+function queueSave() {
+  if (loading) return;
+  $('saveState').textContent = 'Salvando…';
+  clearTimeout(saveT);
+  saveT = setTimeout(async () => {
+    try { await writeDoc(menuKey(), JSON.parse(JSON.stringify(S.menu))); $('saveState').textContent = db ? 'Salvo para toda a equipe.' : 'Salvo neste navegador.'; }
+    catch (e) { $('saveState').textContent = 'Não salvou: ' + (e.message || e.code || 'erro'); }
+  }, 900);
+}
+async function loadCfg() {
+  try { const c = await readDoc('config/main'); if (c) S.cfg = Object.assign(structuredClone(DEF_CFG), c); } catch {}
+  fillCfgForm();
+}
+
+// ---------- menu usado pelo motor ----------
+function engMenu() {
+  const m = S.menu, c = S.cfg;
+  return { ...m, legDia: m.legDia.split(/[,;+]| e /i).map(s => s.trim()).filter(Boolean),
+    reservasProt: c.reservasProt, reservasVeg: c.reservasVeg, reservasPure: c.reservasPure, purePastosa: c.purePastosa, legExpand: c.legExpand };
+}
+const engCfg = () => S.cfg;
+
+// ---------- aba Cardápio ----------
+const TAGS = ['bovina', 'frango', 'peixe', 'frutos_mar', 'suina', 'ovo', 'lactose', 'gluten', 'soja', 'pimenta'];
+function optForm(k, title) {
+  return `<h2><span>${k === 'op1' ? '1' : '2'}</span>${title}</h2>
+  <label for="${k}-prot">Proteína / prato principal</label><input id="${k}-prot" data-o="${k}" data-f="prot" >
+  <label for="${k}-molho">Molho ou complemento da proteína</label><input id="${k}-molho" data-o="${k}" data-f="molho">
+  <label for="${k}-acomp">Acompanhamento</label><input id="${k}-acomp" data-o="${k}" data-f="acomp">
+  <label for="${k}-leg">Legumes</label><input id="${k}-leg" data-o="${k}" data-f="leg" placeholder="Vazio = legumes do dia">
+  <div class="row" style="gap:18px;margin-top:4px"><label class="ck"><input type="checkbox" id="${k}-semLactose" data-o="${k}" data-f="semLactose"> Preparação sem lactose</label>
+  <label class="ck"><input type="checkbox" id="${k}-semGluten" data-o="${k}" data-f="semGluten"> Preparação sem glúten</label></div>
+  <label for="${k}-pu">Prato único (massa, risoto, lasanha…)</label>
+  <select id="${k}-pu" data-o="${k}" data-f="pratoUnico"><option value="">Automático</option><option value="1">Sim: dietas especiais usam a outra opção</option><option value="0">Não</option></select>
+  <label>Contém (toque para corrigir)</label><div class="chips" id="${k}-tags"></div>`;
+}
+$('op1box').innerHTML = optForm('op1', 'Prato principal');
+$('op2box').innerHTML = optForm('op2', 'Opção 2');
+const MENU_FIELDS = ['legDia', 'sopa', 'salada', 'veg', 'pedProt', 'pedAcomp', 'pedLeg', 'pedMassa', 'protPastosa', 'pedExtraQtd', 'pedExtraTxt', 'pedExtra2Qtd', 'pedExtra2Txt'];
+function fillMenuForm() {
+  for (const k of ['op1', 'op2']) {
+    const o = S.menu[k];
+    for (const f of ['prot', 'molho', 'acomp', 'leg']) $(`${k}-${f}`).value = o[f] || '';
+    $(`${k}-semLactose`).checked = !!o.semLactose; $(`${k}-semGluten`).checked = !!o.semGluten;
+    $(`${k}-pu`).value = o.pratoUnico === null || o.pratoUnico === undefined ? '' : o.pratoUnico ? '1' : '0';
+  }
+  MENU_FIELDS.forEach(f => $(f).value = S.menu[f] ?? '');
+  $('pedExtraTxt').placeholder = autoExtra();
+}
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.o) {
+    const o = S.menu[t.dataset.o], f = t.dataset.f;
+    o[f] = (f === 'semLactose' || f === 'semGluten') ? t.checked : f === 'pratoUnico' ? (t.value === '' ? null : t.value === '1') : t.value;
+  } else if (MENU_FIELDS.includes(t.id)) S.menu[t.id] = /Qtd$/.test(t.id) ? (t.value === '' ? 0 : +t.value) : t.value;
+  else return;
+  S.dirty = menuKey(); setSync(`Cardápio de ${br(S.date)} · ${MEAL[S.meal].toLowerCase()}`); queueSave(); renderMenuSide(); recalc(); pedRecalc(); renderJJ();
+});
+document.addEventListener('change', e => { if (e.target.tagName === 'SELECT' && e.target.dataset.o) e.target.dispatchEvent(new Event('input', { bubbles: true })); });
+function renderTags() {
+  const m = engMenu();
+  for (const k of ['op1', 'op2']) {
+    const o = S.menu[k];
+    const auto = E.analyzeOption({ ...o, tagsOn: [], tagsOff: [] }, m);
+    const det = new Set([...auto.protTags, ...auto.molhoTags, ...auto.acompTags]); if (auto.main) det.add(auto.main);
+    const on = new Set([...det, ...o.tagsOn].filter(t => !o.tagsOff.includes(t)));
+    $(`${k}-tags`).innerHTML = TAGS.map(t => `<button class="chip${det.has(t) ? ' auto' : ''}" aria-pressed="${on.has(t)}" data-tag="${t}" data-k="${k}">${esc(E.labelOf(t))}</button>`).join('');
+    const pu = $(`${k}-pu`).options[0]; pu.textContent = 'Automático (' + (auto.pratoUnico ? 'sim' : 'não') + ')';
+  }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-tag]'); if (!b) return;
+  const o = S.menu[b.dataset.k], t = b.dataset.tag, isOn = b.getAttribute('aria-pressed') === 'true';
+  const rm = (a, v) => { const i = a.indexOf(v); if (i >= 0) a.splice(i, 1); return i >= 0; };
+  if (isOn) { if (!rm(o.tagsOn, t)) o.tagsOff.push(t); } else { if (!rm(o.tagsOff, t)) o.tagsOn.push(t); }
+  queueSave(); renderMenuSide(); recalc(); pedRecalc(); renderJJ();
+});
+const cap = s => { s = String(s || '').trim(); return s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : ''; };
+function optTextHuman(o, legDia) {
+  const p = o.prot ? o.prot + (o.molho ? (/ com /i.test(o.prot) ? ' e ' : ' com ') + o.molho : '') : '';
+  const leg = o.leg || (legDia ? 'legumes (' + legDia + ')' : '');
+  return [p, o.acomp, leg].filter(Boolean).map((s, i) => i ? s.trim().toLowerCase() : cap(s)).join(' + ');
+}
+function waText() {
+  const m = S.menu, L = [];
+  L.push(`*CARDÁPIO ${MEAL[S.meal]} – ${brShort(S.date)}*`, '');
+  const free = o => { const f = [o.semLactose && 'sem lactose', o.semGluten && 'sem glúten'].filter(Boolean); return f.length ? ` _(preparação ${f.join(' e ')})_` : ''; };
+  if (m.op1.prot) L.push(`*Opção 1:* ${optTextHuman(m.op1, m.legDia)}` + free(m.op1));
+  if (m.op2.prot) L.push(`*Opção 2:* ${optTextHuman(m.op2, m.legDia)}` + free(m.op2));
+  if (m.legDia) L.push(`*Legumes do dia:* ${cap(m.legDia)}`);
+  if (m.salada) L.push(`*Salada:* ${cap(m.salada)}`);
+  if (m.sopa) L.push(`*Sopa:* ${cap(m.sopa)}`);
+  const pedTxt = [m.pedProt, m.pedAcomp, m.pedLeg || (m.pedProt ? 'legumes do dia' : ''), m.pedMassa && 'massa do dia: ' + m.pedMassa].filter(Boolean).map((x, i) => i ? x.toLowerCase() : cap(x)).join(' + ');
+  if (pedTxt) L.push(`*Pediatria:* ${pedTxt}`); else if (m.ped) L.push(`*Pediatria:* ${cap(m.ped)}`);
+  if (m.veg) L.push(`*Vegano/vegetariano:* ${cap(m.veg)}`);
+  return L.length > 2 ? L.join('\n') : 'Preencha o cardápio para gerar a mensagem.';
+}
+function stdLine(id) { const o = (S.menu.lineOvr || {})[id]; if (o != null && o !== '') return o; return stdLineAuto(id); }
+function stdLineAuto(id) { if (!S.menu.op1.prot && !S.menu.op2.prot) return 'Preencha o cardápio'; try { return E.lineText(engMenu(), engCfg(), id); } catch (e) { return '—'; } }
+function renderMenuSide() {
+  renderTags();
+  $('waMsg').textContent = waText();
+  const has = S.menu.op1.prot || S.menu.op2.prot;
+  $('stdLines').innerHTML = has ? E.LINES.map(l => `<li><b>${esc(l.nome)}</b>${esc(stdLine(l.id))}</li>`).join('') : '<li>Preencha as opções 1 e 2.</li>';
+}
+
+// ---------- leitura do mapa ----------
+let XLSXp = null;
+function loadScript(urls) {
+  return new Promise((res, rej) => {
+    const tryAt = i => { if (i >= urls.length) return rej(new Error('Não consegui carregar a biblioteca de planilhas.'));
+      const s = document.createElement('script'); s.src = urls[i]; s.onload = res; s.onerror = () => { s.remove(); tryAt(i + 1); }; document.head.appendChild(s); };
+    tryAt(0);
+  });
+}
+const needXLSX = () => XLSXp ||= loadScript(['https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js']);
+let EXJSp = null;
+const needExcelJS = () => EXJSp ||= loadScript(['https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js', 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js']);
+
+async function fileToRows(file) {
+  const name = file.name.toLowerCase();
+  if (/\.(csv|txt)$/.test(name)) return textToRows(await file.text());
+  await needXLSX();
+  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  const sheets = wb.SheetNames.map(n => ({ n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: '' }) }));
+  return { sheets };
+}
+function textToRows(txt) {
+  const lines = txt.replace(/\r/g, '').split('\n').filter(l => l.trim());
+  const sep = lines.some(l => l.includes('\t')) ? '\t' : lines.some(l => l.split(';').length > 2) ? ';' : null;
+  const rows = lines.map(l => {
+    if (sep) return l.split(sep).map(s => s.trim());
+    const m = l.match(/^\s*(\S+)\s*[-–|:]\s*([^-–|:]+?)\s*(?:[-–|:]\s*(.*))?$/);
+    return m ? [m[1], m[2], m[3] || ''] : [l];
+  });
+  return { sheets: [{ n: 'Colado', rows }] };
+}
+const H_LEITO = /LEITO|QUARTO|\bAPTO|APARTAMENTO|\bAP\b|BOX/;
+const H_DIETA = /DIETA|PRESCRI|CONSIST/;
+const H_OBS = /OBS|RESTRI|ALERG|INTOLER|PREFER|BLOQ|AVERS|CONDUTA|COMPLEMENT|ESPECIF|NOTA/;
+const H_SKIP = /PACIENTE|NOME|IDADE|NASC|PRONT|ATEND|CONV|MEDIC/;
+function guessMap(rows) {
+  for (let i = 0; i < Math.min(rows.length, 20); i++) {
+    const h = rows[i].map(E.N);
+    const li = h.findIndex(x => H_LEITO.test(x)), di = h.findIndex(x => H_DIETA.test(x));
+    if (li >= 0 && di >= 0) return { head: i, leito: li, dieta: di, obs: h.map((x, j) => H_OBS.test(x) && !H_SKIP.test(x) && j !== li && j !== di ? j : -1).filter(j => j >= 0) };
+  }
+  return { head: -1, leito: 0, dieta: 1, obs: rows[0] && rows[0].length > 2 ? [...Array(rows[0].length).keys()].slice(2) : [] };
+}
+function colPicker(target, data, onApply) {
+  let si = data.sheets.findIndex(s => s.rows.length > 1); if (si < 0) si = 0;
+  const draw = () => {
+    const rows = data.sheets[si].rows, g = guessMap(rows);
+    const width = Math.max(0, ...rows.slice(0, 60).map(r => r.length));
+    const head = g.head >= 0 ? rows[g.head] : [];
+    const colName = j => `${String.fromCharCode(65 + j)}${head[j] ? ' · ' + String(head[j]).slice(0, 24) : ''}`;
+    const opts = sel => [...Array(width).keys()].map(j => `<option value="${j}"${j === sel ? ' selected' : ''}>${esc(colName(j))}</option>`).join('');
+    target.innerHTML = `<div class="box"><h3>Colunas do mapa</h3>
+      ${data.sheets.length > 1 ? `<label for="${target.id}-sh">Aba</label><select id="${target.id}-sh">${data.sheets.map((s, i) => `<option value="${i}"${i === si ? ' selected' : ''}>${esc(s.n)}</option>`).join('')}</select>` : ''}
+      <div class="mapsel"><div><label for="${target.id}-l">Leito</label><select id="${target.id}-l">${opts(g.leito)}</select></div>
+      <div><label for="${target.id}-d">Dieta</label><select id="${target.id}-d">${opts(g.dieta)}</select></div>
+      <div><label>Observações / bloqueios</label><div class="chips" id="${target.id}-o">${[...Array(width).keys()].map(j => `<button class="chip" data-col="${j}" aria-pressed="${g.obs.includes(j)}">${esc(colName(j))}</button>`).join('')}</div></div></div>
+      <label for="${target.id}-h">Começa na linha</label><input id="${target.id}-h" type="number" min="1" value="${g.head + 2}" style="max-width:120px">
+      <div class="row"><button class="pri" id="${target.id}-go">Aplicar</button><span class="hint">Colunas de nome do paciente são ignoradas.</span></div></div>`;
+    const sh = $(`${target.id}-sh`); if (sh) sh.onchange = () => { si = +sh.value; draw(); };
+    $(`${target.id}-o`).onclick = e => { const b = e.target.closest('[data-col]'); if (b) b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); };
+    const apply = () => {
+      const l = +$(`${target.id}-l`).value, d = +$(`${target.id}-d`).value, from = Math.max(1, +$(`${target.id}-h`).value || 1) - 1;
+      const os = [...$(`${target.id}-o`).querySelectorAll('[aria-pressed=true]')].map(b => +b.dataset.col);
+      const beds = rows.slice(from).map(r => ({ leito: String(r[l] ?? '').trim(), dieta: String(r[d] ?? '').trim(), obs: os.map(j => String(r[j] ?? '').trim()).filter(Boolean).join(' - ') }))
+        .filter(b => b.leito && b.dieta && !H_LEITO.test(E.N(b.leito)));
+      onApply(beds);
+    };
+    $(`${target.id}-go`).onclick = apply;
+    apply();
+  };
+  draw();
+}
+
+// ---------- contagem adulto ----------
+// Alergias do mapa: entra tudo, menos o que for claramente remédio ou material
+const DRUG_RX = /IBUPROF|DIPIRON|NOVALGIN|PARACETAMOL|AMOXI|PENICIL|CEFALEX|CEFTRI|SULFA|\bAAS\b|ASPIRIN|TRAMA|MORFIN|CODEIN|DICLOFEN|CETOPROF|NIMESUL|BUPROPI|CONTRASTE|LATEX|ESPARADRAP|MICROPORE|ANTIBIOT|ANTI-?INFLAM|ANALGES|VANCOMIC|CLINDAMI|AZITROMI|CIPROFLO|METRONID|HEPARIN|INSULIN|DIPIR|ONDANSET|METOCLOP|PREDNIS|CORTICO|\d+ ?MG\b|\bCAPS?\b|\bCOMP\b|MEDICAMENT|ADESIV|CLOREXID|POVIDINE|IODOPOVID/;
+const isFood = t => !DRUG_RX.test(E.N(t));
+function buildBeds() {
+  const fromPdf = S.floors.flatMap(f => f.beds.map(b => MAPA.toBed(b, ['almoco', 'jantar'].includes(f.servico) ? f.servico : S.meal, S.date, f.andar, isFood)));
+  S.beds = [...fromPdf, ...S.extraBeds].map(b => ({ ...b, forceSpecial: !!S.force[b.leito] }));
+}
+function recalc() {
+  buildBeds();
+  renderFloors();
+  if (!S.beds.length && !S.manual.length) { $('resArea').style.display = 'none'; return; }
+  S.res = E.classify(S.beds, engMenu(), engCfg());
+  renderResults();
+}
+const spKey = s => s.leito + '|' + s.dieta;
+function finalSpecials() {
+  // prato e bloqueios ficam separados: os bloqueios saem em vermelho e negrito na planilha
+  const withText = x => ({ ...x, text: x.plate + (x.bloq ? ' - ' + x.bloq : '') });
+  const auto = S.res.specials.filter(s => !S.delSp[spKey(s)]).map(s => withText({ ...s, plate: S.ovrSp[spKey(s)] ?? `${s.dieta}: ${s.prato}`, bloq: S.ovrBl[spKey(s)] ?? (s.obs || '') }));
+  return [...auto, ...S.manual.map((m, i) => withText({ leito: m.leito, plate: m.text, bloq: m.bloq || '', manual: i, changes: [], review: false, reason: 'Manual' }))]
+    .sort((a, b) => String(a.leito).localeCompare(String(b.leito), 'pt', { numeric: true }));
+}
+function countOf(id) { return S.ovrCount[id] ?? S.res.counts[id]; }
+// ---------- alertas: sem dieta prescrita, leitos que não saíram no mapa, jejum ----------
+function bedNum(l) { const m = String(l).match(/^(\d+)/); return m ? +m[1] : null; }
+function floorGaps(floors) {
+  const no = new Set(String(S.cfg.noBeds || '').split(/[,;\s]+/).map(Number).filter(Boolean));
+  const out = [];
+  for (const f of floors) {
+    const nums = [...new Set(f.beds.map(b => bedNum(b.leito)).filter(n => n != null))].sort((a, b) => a - b);
+    if (nums.length < 2) continue;
+    const have = new Set(nums);
+    for (let n = nums[0]; n <= nums[nums.length - 1]; n++) if (!have.has(n) && !no.has(n)) out.push(String(n));
+  }
+  return out;
+}
+function alertsHtml(beds, floors, pedMode) {
+  const semDieta = beds.filter(b => !b.dieta || !String(b.dieta).trim()).map(b => b.leito);
+  const jejum = beds.filter(b => b.emJejum).map(b => b.leito);
+  const gaps = floorGaps(floors);
+  if (!semDieta.length && !jejum.length && !gaps.length) return '';
+  const item = (title, list, why) => list.length ? `<div class="al"><b>${title} (${list.length})</b><div class="beds">${list.map(l => `<span>${esc(l)}</span>`).join('')}</div><div class="why">${why}</div></div>` : '';
+  return `<div class="alert"><h3>Verificar antes de fechar a contagem</h3>
+    ${item('Sem dieta prescrita', semDieta, 'A conduta dietoterápica veio vazia no mapa. Confirme a prescrição com o médico. Estes leitos ficam fora da contagem e dos pratos até a dieta ser definida.')}
+    ${item('Não saíram no mapa', gaps, 'Números que faltam na sequência do andar: provável jejum ou alta. Confirme se o paciente está internado e se há prescrição.')}
+    ${item('Em jejum nesta refeição', jejum, 'Jejum prescrito no horário desta refeição: fora da contagem.')}</div>`;
+}
+function renderResults() {
+  $('resArea').style.display = '';
+  $('alerts').innerHTML = alertsHtml(S.beds, S.floors, false);
+  const sp = finalSpecials();
+  const std = E.LINES.reduce((a, l) => a + (+countOf(l.id) || 0), 0);
+  const oth = Object.values(S.res.others).reduce((a, b) => a + b, 0);
+  $('bigNums').innerHTML = `<div><b>${std}</b>pratos padrão</div><div><b>${sp.length}</b>pratos especiais</div><div><b>${std + sp.length}</b>total de pratos</div><div><b>${oth}</b>outras dietas</div>`;
+  if (!$('countList').contains(document.activeElement))
+    $('countList').innerHTML = E.LINES.map(l => `<div><b>${esc(l.nome)}</b><textarea class="lt" data-lt="${l.id}" rows="2" aria-label="Prato ${esc(l.nome)}">${esc(stdLine(l.id))}</textarea>${(S.menu.lineOvr || {})[l.id] ? `<button class="chip" data-ltreset="${l.id}">Voltar ao automático</button>` : ''}</div><div><input type="number" min="0" inputmode="numeric" data-cnt="${l.id}" value="${countOf(l.id)}" aria-label="${esc(l.nome)}"></div>`).join('');
+  $('otherList').innerHTML = oth ? `<p class="hint"><b>Fora do prato:</b> ${Object.entries(S.res.others).map(([k, v]) => esc(k) + ' ' + v).join(' · ')}</p>` : '';
+  $('sumMsg').textContent = summaryText(sp, std);
+  if (!$('spList').contains(document.activeElement)) $('spList').innerHTML = sp.map(spCard).join('') || '<p class="hint">Nenhum prato especial.</p>';
+  $('bedSum').textContent = `Leitos importados (${S.beds.length})`;
+  $('bedTbl').innerHTML = '<tr><th>Leito</th><th>Dieta</th><th>Bloqueios / alergias</th><th>Preferência</th></tr>' + S.beds.map(b => `<tr><td>${esc(b.leito)}</td><td>${esc(b.dieta || '—')}${b.emJejum ? ' <span class="tag w">jejum</span>' : ''}</td><td>${esc(b.obs)}</td><td>${esc(b.pref || '')}</td></tr>`).join('');
+  const q = S.res.quiet;
+  $('quietSum').textContent = `Bloqueios sem impacto no prato de hoje (${q.length})`;
+  $('quietList').innerHTML = q.map(x => `<div class="qrow"><div><b>${esc(x.leito)}</b> · ${esc(x.dieta)}<br><span class="hint">${esc(x.obs)}</span></div>${/AC$/.test(x.leito) ? '' : `<button data-force="${esc(x.leito)}">Virar especial</button>`}</div>`).join('') || '<p class="hint">Nenhum.</p>';
+}
+function spCard(s) {
+  const k = s.manual !== undefined ? 'm' + s.manual : spKey(s);
+  const tags = [s.reason === 'Dieta sem linha padrão' ? '<span class="tag">dieta especial</span>' : '', s.review ? '<span class="tag w">conferir</span>' : '', ...(s.block || []).slice(0, 8).map(b => `<span class="tag">sem ${esc(b)}</span>`)].join(' ');
+  return `<div class="sp${s.review ? ' rev' : ''}"><button class="x" data-del="${esc(k)}">Remover</button>
+    <header><span class="bed">${esc(s.leito)}</span>${tags}</header>
+    ${s.reason ? `<p class="hint" style="margin:2px 0 0">Motivo: ${esc(s.reason)}</p>` : ''}
+    ${s.manual !== undefined ? `<label for="ml-${s.manual}">Leito</label><input id="ml-${s.manual}" data-ml="${s.manual}" value="${esc(s.leito)}">` : ''}
+    <textarea data-sp="${esc(k)}" aria-label="Prato do leito ${esc(s.leito)}">${esc(s.plate)}</textarea>
+    <div class="bl"><b>BLOQUEIOS E ALERGIAS</b><textarea data-sbl="${esc(k)}" aria-label="Bloqueios do leito ${esc(s.leito)}" placeholder="Nenhum">${esc(s.bloq)}</textarea></div>
+    ${s.changes && s.changes.length ? `<ul>${s.changes.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
+    ${s.hidden && s.hidden.length && s.review ? `<p class="hint">Confirmar no preparo: ${esc(s.hidden.join(', '))}</p>` : ''}</div>`;
+}
+function summaryText(sp, std) {
+  const L = [`CONTAGEM ${MEAL[S.meal]} – ${br(S.date)}`, ''];
+  E.LINES.forEach(l => { const n = +countOf(l.id) || 0; if (n) L.push(`${l.nome}: ${n}`); });
+  L.push('', `PRATOS PADRÃO: ${std}`, `PRATOS ESPECIAIS: ${sp.length}`, `TOTAL DE PRATOS: ${std + sp.length}`);
+  const o = Object.entries(S.res.others); if (o.length) L.push('', 'OUTRAS DIETAS: ' + o.map(([k, v]) => `${k} ${v}`).join(' · '));
+  return L.join('\n');
+}
+function spListText(sp) { return [`PRATOS ESPECIAIS – ${MEAL[S.meal]} ${brShort(S.date)} (${sp.length})`, '', ...sp.map(s => `${s.leito} – ${s.text}`)].join('\n'); }
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.cnt) { S.ovrCount[t.dataset.cnt] = t.value === '' ? 0 : +t.value; renderResults(); }
+  else if (t.dataset.lt) { S.menu.lineOvr = S.menu.lineOvr || {}; S.menu.lineOvr[t.dataset.lt] = t.value; queueSave(); }
+  else if (t.dataset.sp) {
+    const k = t.dataset.sp; if (k.startsWith('m') && !k.includes('|')) S.manual[+k.slice(1)].text = t.value; else S.ovrSp[k] = t.value;
+    $('sumMsg').textContent = summaryText(finalSpecials(), E.LINES.reduce((a, l) => a + (+countOf(l.id) || 0), 0));
+  } else if (t.dataset.sbl) {
+    const k = t.dataset.sbl; if (k.startsWith('m') && !k.includes('|')) S.manual[+k.slice(1)].bloq = t.value; else S.ovrBl[k] = t.value;
+  } else if (t.dataset.ml !== undefined) S.manual[+t.dataset.ml].leito = t.value;
+  else if (t.dataset.bed !== undefined) { S.beds[+t.dataset.bed][t.dataset.bf] = t.value; clearTimeout(t._t); t._t = setTimeout(() => { S.ovrCount = {}; recalc(); }, 600); }
+});
+document.addEventListener('click', e => {
+  const d = e.target.closest('[data-del]'); if (!d) return;
+  const k = d.dataset.del; if (k.startsWith('m') && !k.includes('|')) S.manual.splice(+k.slice(1), 1); else { S.delSp[k] = 1; delete S.force[k.split('|')[0]]; }
+  $('spList').innerHTML = ''; renderResults();
+});
+$('addSp').onclick = () => { S.manual.push({ leito: '', text: 'DIETA GERAL: ' }); renderResults(); };
+$('copySp').onclick = e => copyText(spListText(finalSpecials()), e.target);
+function setBeds(beds) { S.extraBeds = beds; S.ovrCount = {}; S.ovrSp = {}; S.delSp = {}; $('spList').innerHTML = ''; $('countList').innerHTML = ''; recalc(); }
+$('mapFile').onchange = async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  for (const f of files) {
+    try {
+      if (/\.pdf$/i.test(f.name)) {
+        $('floorMsg').textContent = 'Lendo ' + f.name + '…';
+        const r = await readPdfMap(f);
+        if (!r.beds.length) { $('floorMsg').textContent = f.name + ': não encontrei leitos. Confira se é o "Controle Dietoterápico - Copeira".'; continue; }
+        const name = r.andar || f.name.replace(/\.pdf$/i, '');
+        const isPed = /PEDIAT|INFANTIL/i.test(E.N(name));
+        const list = isPed ? S.ped : S;
+        list.floors = list.floors.filter(x => x.andar !== name);
+        list.floors.push({ andar: name, servico: r.servico, referencia: r.referencia, beds: r.beds, file: f.name });
+        if (isPed) { $('pedSp').innerHTML = ''; pedRecalc(); }
+        $('floorMsg').textContent = '';
+      } else colPicker($('mapCols'), await fileToRows(f), setBeds);
+    } catch (err) { $('floorMsg').textContent = `Não consegui ler ${f.name}: ${err.message || err}`; }
+  }
+  S.ovrCount = {}; $('countList').innerHTML = ''; $('spList').innerHTML = ''; recalc();
+};
+let PDFp = null;
+const needPdf = () => PDFp ||= loadScript(['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js'])
+  .then(() => loadScript(['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js']));
+async function readPdfMap(file) {
+  await needPdf();
+  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+  const pages = [];
+  for (let i = 1; i <= doc.numPages; i++) { const tc = await (await doc.getPage(i)).getTextContent(); pages.push(MAPA.groupLines(tc.items)); }
+  return MAPA.parse(pages);
+}
+function renderFloors() {
+  const [y, m, d] = S.date.split('-');
+  $('floorList').innerHTML = S.floors.map((f, i) => {
+    const warn = [];
+    if (f.servico && f.servico !== S.meal) warn.push('este mapa é do ' + (f.servico === 'almoco' ? 'almoço' : f.servico) + ', e a tela está no ' + (S.meal === 'almoco' ? 'almoço' : 'jantar'));
+    if (f.referencia && f.referencia !== `${d}/${m}/${y}`) warn.push('referência ' + f.referencia);
+    return `<div class="floor"><div><b>${esc(f.andar)}</b><br><span class="hint">${f.beds.length} leitos${warn.length ? ' · <span class="tag w">' + esc(warn.join(' · ')) + '</span>' : ''}</span></div><button data-rmfloor="${i}">Remover</button></div>`;
+  }).join('');
+}
+document.addEventListener('click', e => {
+  const r = e.target.closest('[data-rmfloor]'); if (r) { S.floors.splice(+r.dataset.rmfloor, 1); S.ovrCount = {}; $('countList').innerHTML = ''; $('spList').innerHTML = ''; recalc(); return; }
+  const lr = e.target.closest('[data-ltreset]'); if (lr) { delete (S.menu.lineOvr || {})[lr.dataset.ltreset]; queueSave(); $('countList').innerHTML = ''; renderResults(); renderMenuSide(); return; }
+  const f = e.target.closest('[data-force]'); if (f) { S.force[f.dataset.force] = 1; $('spList').innerHTML = ''; recalc(); }
+});
+$('mapPasteGo').onclick = () => colPicker($('mapCols'), textToRows($('mapPaste').value), setBeds);
+// ---------- download de arquivos ----------
+// Dentro do Claude usa o recurso de downloads; fora (GitHub Pages, navegador comum) baixa direto.
+async function saveFile({ filename, data }) {
+  if (window.claude?.use) {
+    downloads ||= await window.claude.use('downloads').catch(() => null);
+    if (downloads) return downloads.save({ filename, data });
+  }
+  const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data]));
+  const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 2000);
+}
+
+// ---------- planilha .xlsx no modelo da equipe ----------
+// Texto com os bloqueios em vermelho e negrito (como nas planilhas de referência)
+const RED = 'FFFF0000';
+function richCell(parts, baseStyle) {
+  const bf = JSON.parse(JSON.stringify((baseStyle && baseStyle.font) || {}));
+  return { richText: parts.filter(p => p.t).map(p => ({ text: p.t, font: p.red ? { ...bf, bold: true, color: { argb: RED } } : bf })) };
+}
+let downloads = null;
+$('xlsxBtn').onclick = async () => {
+  const msg = $('xlsxMsg'); msg.textContent = 'Montando planilha…';
+  try {
+    await needExcelJS();
+    const wb = new ExcelJS.Workbook(); const f = $('wbFile').files[0];
+    if (f) await wb.xlsx.load(await f.arrayBuffer());
+    const [y, m, d] = S.date.split('-'); const nm = `${d}-${m}`;
+    let ws = wb.worksheets.find(w => w.name.trim() === nm);
+    const tpl = [...wb.worksheets].reverse().find(w => /^\d\d ?-\d\d/.test(w.name.trim()) && w !== ws && w.getCell('A1').value);
+    const st = c => tpl ? JSON.parse(JSON.stringify(tpl.getCell(c).style || {})) : {};
+    const S0 = { title: st('A1'), date: st('A2'), la: st('A3'), lb: st('B3'), sa: st('A14'), sb: st('B14') };
+    if (!tpl) { S0.title = { font: { bold: true, size: 14 } }; S0.date = { font: { bold: true } }; S0.lb = S0.sa = { alignment: { horizontal: 'center', vertical: 'middle' } }; S0.la = S0.sb = { alignment: { wrapText: true, vertical: 'middle' } }; }
+    if (!ws) {
+      ws = wb.addWorksheet(nm);
+      ws.getColumn(1).width = tpl?.getColumn(1).width || 70; ws.getColumn(2).width = tpl?.getColumn(2).width || 90;
+    }
+    const r0 = S.meal === 'almoco' ? 1 : 61;
+    for (let r = r0; r < r0 + 60; r++) for (let c = 1; c <= 8; c++) { const cell = ws.getCell(r, c); if (!cell.isMerged) cell.value = null; }
+    const safeMerge = (a) => { try { ws.mergeCells(a); } catch {} };
+    const put = (r, c, v, s) => { const cell = ws.getCell(r, c); cell.value = v; cell.style = JSON.parse(JSON.stringify(s)); };
+    put(r0, 1, `CONTAGEM ${MEAL[S.meal]}`, S0.title); safeMerge(`A${r0}:B${r0}`);
+    put(r0 + 1, 1, `DATA: ${br(S.date)}`, S0.date); safeMerge(`A${r0 + 1}:B${r0 + 1}`);
+    let r = r0 + 2;
+    for (const l of E.LINES) { const n = +countOf(l.id) || 0; put(r, 1, `${l.nome}: ${stdLine(l.id)}`, S0.la); put(r, 2, n, S0.lb); if (tpl?.getRow(3).height) ws.getRow(r).height = tpl.getRow(3).height; r++; }
+    r++;
+    const sp = finalSpecials();
+    for (const s of sp) { if (r >= r0 + 60) break; const lt = /^\d+$/.test(s.leito) ? +s.leito : s.leito; put(r, 1, lt, S0.sa); put(r, 2, s.bloq ? richCell([{ t: s.plate + ' - ' }, { t: s.bloq, red: true }], S0.sb) : s.plate, S0.sb); if (tpl?.getRow(14).height) ws.getRow(r).height = tpl.getRow(14).height; r++; }
+    ws.pageSetup = Object.assign({}, ws.pageSetup, { printArea: 'A1:B120', paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } });
+    const buf = await wb.xlsx.writeBuffer();
+    const fname = f ? f.name.replace(/\.xlsx$/i, '') + '.xlsx' : `Contagem de dieta ${nm}.xlsx`;
+ await saveFile({ filename: fname, data: new Blob([buf]) });
+    msg.textContent = `Pronto: aba ${nm}, ${MEAL[S.meal].toLowerCase()}${sp.length > 56 ? ' (atenção: mais de 56 pratos especiais, alguns não couberam)' : ''}.`;
+  } catch (e) { msg.textContent = e?.code === 'declined' ? 'Download cancelado.' : 'Não deu certo: ' + (e.message || e.code || e); }
+};
+
+// ---------- término de jejum ----------
+// Término de jejum no modelo da planilha da equipe
+const JJ = [['G', 'Geral'], ['B', 'Branda'], ['BDM', 'Branda DM'], ['DM', 'DM'], ['PF', 'Pastosa Fria'], ['HG', 'Hipogordura (HG)']];
+const PROT_FORMS = { CARNE: { '': 'CARNE', D: 'CARNE DESFIADA', P: 'CARNE PASTOSA', G: 'CARNE GRELHADA' }, FRANGO: { '': 'FRANGO', D: 'FRANGO DESFIADO', P: 'FRANGO PASTOSO', G: 'FRANGO GRELHADO' } };
+function jjQtd(k) {
+  if (S.jj.qOvr[k] != null && S.jj.qOvr[k] !== '') return +S.jj.qOvr[k];
+  const j = S.jj, half = Math.ceil((+j.cir || 0) / 2), e = +(j.est[k] || 0);
+  const base = { G: half + 10, B: half + 10, BDM: 5, DM: 5, PF: +j.nas || 0, HG: +j.col || 0 }[k];
+  return Math.max(0, base - e);
+}
+function jjAuto(k) {
+  const tpl = { ...DEF_CFG.jjTpl, ...(S.cfg.jjTpl || {}) }[k];
+  const pr = PROT_FORMS[S.jj.protBy[k] || S.jj.prot] || PROT_FORMS.CARNE;
+  const leg = S.menu.legDia ? 'LEGUMES DO DIA (' + E.joinE(engMenu().legDia.map(E.U)) + ')' : 'LEGUMES DO DIA';
+  const sopa = S.menu.sopa ? '(' + E.U(S.menu.sopa) + ')' : '';
+  // diabético: sopa do dia só se for de legumes sem amido; senão, a sopa de legumes padrão
+  const sd = E.N(S.menu.sopa || ''), si = E.scanFoods(sd);
+  const sopaDM = sd && si.length && si.every(k => ['abobrinha', 'chuchu', 'cenoura', 'berinjela', 'abobora', 'brocolis', 'couve_flor', 'vagem', 'espinafre', 'couve', 'repolho', 'tomate', 'cebola'].includes(k)) && !/MACARRAO|FEIJAO|MANDIOQUINHA|BATATA|MANDIOCA|ARROZ|LENTILHA|ERVILHA|MILHO/.test(sd) ? 'SOPA ' + sopa : E.U(S.cfg.sopaDM || DEF_CFG.sopaDM);
+  return tpl.replace(/\[SOPA DM\]/g, sopaDM).replace(/\[PROTE[ÍI]NA DESFIADA\]/g, pr.D).replace(/\[PROTE[ÍI]NA PASTOSA\]/g, pr.P).replace(/\[PROTE[ÍI]NA GRELHADA\]/g, pr.G).replace(/\[PROTE[ÍI]NA\]/g, pr[''])
+    .replace(/\[PUR[ÊE]\]/g, E.U(S.jj.pure || 'PURÊ DE BATATA')).replace(/\[LEGUMES\]/g, leg).replace(/\[SOPA\]/g, sopa).replace(/\s+/g, ' ').trim();
+}
+const jjText = k => S.jj.ovr[k] ?? jjAuto(k);
+function jjMsgText() {
+  const L = [`TÉRMINO DE JEJUM – ${br(S.date)}`, ''];
+  let t = 0; JJ.forEach(([k, n]) => { const q = jjQtd(k); if (q) { t += q; L.push(`${q} ${n.toUpperCase()}: ${jjText(k)}`); } });
+  L.push('', `TOTAL: ${t} marmitas`);
+  if (+S.jj.gas > 0) L.push('', `⚠️ ATENÇÃO COPEIRAS: Hoje há ${S.jj.gas} gastroplastia(s) agendada(s)!`);
+  return L.join('\n');
+}
+function saveJJ() { S.menu.jj = JSON.parse(JSON.stringify(S.jj)); S.dirty = menuKey(); queueSave(); }
+function renderJJ() {
+  S.jj = Object.assign(newJJ(), S.menu.jj || S.jj);
+  const wd = new Date(S.date + 'T12:00').getDay();
+  $('jjHint').textContent = (wd === 1 || wd === 4) ? 'Hoje é segunda ou quinta: dia de mais cirurgias.' : 'Preencha os amarelos: o resto é calculado.';
+  $('jjDate').textContent = br(S.date);
+  for (const [id, f] of [['jjCir', 'cir'], ['jjNas', 'nas'], ['jjCol', 'col'], ['jjGas', 'gas'], ['jjPure', 'pure']]) if (document.activeElement !== $(id)) $(id).value = S.jj[f] ?? '';
+  if (!$('jjStock').contains(document.activeElement)) $('jjStock').innerHTML = JJ.map(([k, n]) => `<label for="est-${k}">${n}</label><input id="est-${k}" data-est="${k}" type="number" min="0" inputmode="numeric" value="${+(S.jj.est[k] || 0)}">`).join('');
+  document.querySelectorAll('[data-jjprot]').forEach(b => b.setAttribute('aria-pressed', b.dataset.jjprot === S.jj.prot));
+  if (!$('jjList').contains(document.activeElement))
+    $('jjList').innerHTML = JJ.map(([k, n]) => `<tr><td>${n}</td><td class="q"><input type="number" min="0" inputmode="numeric" data-jjq="${k}" value="${jjQtd(k)}" aria-label="Quantidade ${n}"></td><td>
+      <textarea data-jjt="${k}" rows="3" aria-label="Cardápio ${n}">${esc(jjText(k))}</textarea>
+      <div class="row" style="margin-top:4px;gap:6px"><select data-jjp="${k}" aria-label="Proteína ${n}" style="width:auto;padding:4px 8px;font-size:14px"><option value="">Proteína do dia</option><option value="CARNE"${S.jj.protBy[k] === 'CARNE' ? ' selected' : ''}>Carne</option><option value="FRANGO"${S.jj.protBy[k] === 'FRANGO' ? ' selected' : ''}>Frango</option></select>${S.jj.ovr[k] != null || S.jj.qOvr[k] != null ? `<button class="chip" data-jjreset="${k}">Voltar ao automático</button>` : ''}</div></td></tr>`).join('');
+  $('jjGasAlert').innerHTML = +S.jj.gas > 0 ? `<div class="gastro">⚠️ ATENÇÃO COPEIRAS: Hoje há ${+S.jj.gas} gastroplastia(s) agendada(s)!</div>` : '';
+  $('jjMsg').textContent = jjMsgText();
+}
+document.getElementById('v-jejum').addEventListener('input', e => {
+  const t = e.target, map = { jjCir: 'cir', jjNas: 'nas', jjCol: 'col', jjGas: 'gas', jjPure: 'pure' };
+  if (map[t.id]) S.jj[map[t.id]] = t.id === 'jjPure' ? t.value : (+t.value || 0);
+  else if (t.dataset.est) S.jj.est[t.dataset.est] = +t.value || 0;
+  else if (t.dataset.jjq) S.jj.qOvr[t.dataset.jjq] = t.value;
+  else if (t.dataset.jjt) S.jj.ovr[t.dataset.jjt] = t.value;
+  else return;
+  saveJJ();
+  if (!t.dataset.jjq && !t.dataset.jjt) { const a = document.activeElement; $('jjList').innerHTML = ''; renderJJ(); a?.focus(); } else { $('jjMsg').textContent = jjMsgText(); $('jjGasAlert').innerHTML = +S.jj.gas > 0 ? `<div class="gastro">⚠️ ATENÇÃO COPEIRAS: Hoje há ${+S.jj.gas} gastroplastia(s) agendada(s)!</div>` : ''; }
+});
+$('jjList').addEventListener('change', e => { const t = e.target; if (t.dataset.jjp !== undefined) { if (t.value) S.jj.protBy[t.dataset.jjp] = t.value; else delete S.jj.protBy[t.dataset.jjp]; saveJJ(); $('jjList').innerHTML = ''; renderJJ(); } });
+$('jjList').addEventListener('click', e => { const b = e.target.closest('[data-jjreset]'); if (b) { delete S.jj.ovr[b.dataset.jjreset]; delete S.jj.qOvr[b.dataset.jjreset]; saveJJ(); $('jjList').innerHTML = ''; renderJJ(); } });
+document.querySelectorAll('[data-jjprot]').forEach(b => b.onclick = () => { S.jj.prot = b.dataset.jjprot; saveJJ(); $('jjList').innerHTML = ''; renderJJ(); });
+// Planilha: mesmo leiaute da planilha "Término de Jejum"; área de impressão = bloco amarelo (A12:C23)
+$('jjXlsx').onclick = async () => {
+  const msg = $('jjXlsxMsg'); msg.textContent = 'Montando planilha…';
+  try {
+    await needExcelJS();
+    const wb = new ExcelJS.Workbook(); const f = $('jjWb').files[0];
+    if (f) await wb.xlsx.load(await f.arrayBuffer());
+    let ws = wb.getWorksheet('Término de Jejum') || (f ? wb.worksheets[0] : null);
+    const fresh = !ws;
+    if (fresh) ws = wb.addWorksheet('Término de Jejum');
+    const blue = 'FF1F4E78', yel = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF9C4' } }, grn = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC6E0B4' } };
+    const thin = { style: 'thin', color: { argb: 'FFBFBFBF' } }, box = { top: thin, left: thin, bottom: thin, right: thin };
+    const set = (a, v, st) => { const c = ws.getCell(a); c.value = v; if (st) Object.assign(c, st); return c; };
+    const j = S.jj;
+    if (fresh) {
+      [34, 16, 42, 30, 14].forEach((w, i) => ws.getColumn(i + 1).width = w);
+      ['A1:E1', 'A3:B3', 'D3:E3', 'A12:C12', 'B13:C13', 'A23:C23', 'A25:E25'].forEach(r => ws.mergeCells(r));
+      set('A1', 'PAINEL DE APOIO — ENTRADAS DO DIA', { font: { bold: true, size: 12, color: { argb: 'FFFFFFFF' } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: blue } }, alignment: { horizontal: 'center' } });
+      const hd = { font: { bold: true, size: 10, color: { argb: blue } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } } };
+      set('A3', 'PROCEDIMENTOS DO DIA', hd); set('D3', 'ESTOQUE ATUAL (MARMITAS PRONTAS)', hd);
+      [['A4', 'Total de Cirurgias do Dia'], ['A5', 'Pastosa Fria (nasais / septonasal)'], ['A6', 'Hipogordura / HG (colecistectomias)'], ['A7', 'Gastroplastias (alerta visual)'],
+       ['D4', 'Geral'], ['D5', 'Branda'], ['D6', 'Branda DM'], ['D7', 'DM'], ['D8', 'Pastosa Fria'], ['D9', 'Hipogordura (HG)']].forEach(([a, v]) => set(a, v, { font: { size: 10 } }));
+      set('A12', 'TÉRMINO DE JEJUM', { font: { bold: true, size: 22, color: { argb: 'FFFF0000' } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } }, alignment: { horizontal: 'center', vertical: 'middle' } });
+      ws.getRow(12).height = 34;
+      set('A13', 'Data:', { font: { bold: true, size: 10 } });
+      ['A15', 'B15', 'C15'].forEach((a, i) => set(a, ['TIPO DE DIETA', 'QUANTIDADE', 'CARDÁPIO DO DIA'][i], { font: { bold: true, size: 11, color: { argb: 'FFFFFFFF' } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: blue } }, alignment: { horizontal: 'center', vertical: 'middle' }, border: box }));
+      set('A25', 'Legenda: células amarelas = digitação manual diária  •  células verdes = cálculo', { font: { size: 9, color: { argb: 'FF595959' } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F2F2' } } });
+    }
+    const inSt = { font: { bold: true, size: 10, color: { argb: 'FF0000FF' } }, fill: yel, alignment: { horizontal: 'center' } };
+    set('B4', +j.cir || 0, inSt); set('B5', +j.nas || 0, inSt); set('B6', +j.col || 0, inSt); set('B7', +j.gas || 0, inSt);
+    ['G', 'B', 'BDM', 'DM', 'PF', 'HG'].forEach((k, i) => set('E' + (4 + i), +(j.est[k] || 0), inSt));
+    const [y, m, d] = S.date.split('-').map(Number);
+    set('B13', new Date(Date.UTC(y, m - 1, d)), { font: { bold: true, size: 11 }, numFmt: 'dd/mm/yyyy', alignment: { horizontal: 'left' } });
+    const F = { G: 'MAX(0,(IF(MOD($B$4,2)=1,$B$4+1,$B$4))/2+10-$E$4)', B: 'MAX(0,(IF(MOD($B$4,2)=1,$B$4+1,$B$4))/2+10-$E$5)', BDM: 'MAX(0,5-$E$6)', DM: 'MAX(0,5-$E$7)', PF: 'MAX(0,$B$5-$E$8)', HG: 'MAX(0,$B$6-$E$9)' };
+    JJ.forEach(([k, n], i) => {
+      const r = 16 + i, manual = j.qOvr[k] != null && j.qOvr[k] !== '';
+      set('A' + r, n, { font: { bold: true, size: 10 }, alignment: { vertical: 'middle' }, border: box });
+      set('B' + r, manual ? +j.qOvr[k] : { formula: F[k], result: jjQtd(k) }, { font: { bold: true, size: 11 }, fill: grn, alignment: { horizontal: 'center', vertical: 'middle' }, border: box });
+      set('C' + r, jjText(k), { font: { size: 10 }, alignment: { wrapText: true, vertical: 'middle' }, border: box });
+      ws.getRow(r).height = 48;
+    });
+    set('A23', { formula: 'IF($B$7>0,"⚠️ ATENÇÃO COPEIRAS: Hoje há "&$B$7&" gastroplastia(s) agendada(s)!","")', result: +j.gas > 0 ? `⚠️ ATENÇÃO COPEIRAS: Hoje há ${+j.gas} gastroplastia(s) agendada(s)!` : '' },
+        { font: { bold: true, size: 11, color: { argb: 'FFFF0000' } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFC000' } }, alignment: { horizontal: 'center', vertical: 'middle', wrapText: true } });
+    ws.pageSetup = Object.assign({}, ws.pageSetup, { printArea: 'A12:C23', paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } });
+    const buf = await wb.xlsx.writeBuffer();
+ await saveFile({ filename: f ? f.name : `Termino de jejum ${String(d).padStart(2, '0')}-${String(m).padStart(2, '0')}.xlsx`, data: new Blob([buf]) });
+    msg.textContent = 'Pronto: a área de impressão já é o bloco amarelo do término de jejum.';
+  } catch (e) { msg.textContent = e?.code === 'declined' ? 'Download cancelado.' : 'Não deu certo: ' + (e.message || e.code || e); }
+};
+
+// ---------- pediatria ----------
+const idadeTxt = m => m == null ? '' : m < 12 ? `${m} ${m === 1 ? 'MÊS' : 'MESES'}` : `${Math.floor(m / 12)} ${m < 24 ? 'ANO' : 'ANOS'}`;
+function pedBeds() {
+  const fromPdf = S.ped.floors.flatMap(f => f.beds.map(b => MAPA.toBed(b, ['almoco', 'jantar'].includes(f.servico) ? f.servico : S.meal, S.date, f.andar, isFood)));
+  return [...fromPdf, ...S.ped.beds];
+}
+function pedRecalc() {
+  $('pedFloors').innerHTML = S.ped.floors.map((f, i) => `<div class="floor"><div><b>${esc(f.andar)}</b><br><span class="hint">${f.beds.length} leitos${f.servico && f.servico !== S.meal ? ' · <span class="tag w">este mapa é do ' + (f.servico === 'almoco' ? 'almoço' : esc(f.servico)) + '</span>' : ''}</span></div><button data-rmped="${i}">Remover</button></div>`).join('');
+  const beds = pedBeds();
+  $('pedAlerts').innerHTML = beds.length ? alertsHtml(beds, S.ped.floors, true) : '';
+  if (!beds.length) { $('pedRes').style.display = 'none'; return; }
+  $('pedRes').style.display = '';
+  const m = { ...engMenu(), pedProt: S.menu.pedProt, pedAcomp: S.menu.pedAcomp, pedLeg: S.menu.pedLeg };
+  const cnt = {}, sp = [], other = {};
+  for (const b of beds) {
+    const e = E.buildPed(b, m, engCfg());
+    if (e.kind === 'other') { other[e.key] = (other[e.key] || 0) + 1; continue; }
+    const k = b.leito + '|' + e.sp.dieta;
+    if (S.ped.del[k]) continue;
+    cnt[e.sp.dieta] = (cnt[e.sp.dieta] || 0) + 1;
+    sp.push({ ...e.sp, k, plate: S.ped.ovrSp[k] ?? e.sp.plate, bloq: S.ped.ovrBl[k] ?? [e.sp.bloq, e.sp.prefTxt].filter(Boolean).join(' - ') });
+    if (e.companion) {
+      const c = E.buildCompanion(b.leito, e.companion, engMenu(), engCfg()), kc = c.leito + '|AC';
+      if (!S.ped.del[kc]) sp.push({ ...c, k: kc, plate: S.ped.ovrSp[kc] ?? c.plate, bloq: S.ped.ovrBl[kc] ?? c.bloq });
+    }
+  }
+  sp.sort((a, b) => String(a.leito).localeCompare(String(b.leito), 'pt', { numeric: true }));
+  S.ped.sp = sp;
+  S.ped.other = other; $('pedFora')?.remove();
+  const oth = other.JEJUM || 0, ex = pedExtra();
+  $('pedBig').innerHTML = `<div><b>${sp.length + ex.qtd}</b>pedidos</div><div><b>${sp.length}</b>leitos</div><div><b>${ex.qtd}</b>extras</div>${oth ? `<div><b>${oth}</b>em jejum</div>` : ''}`;
+  const fora = Object.entries(other).filter(([k]) => k !== 'JEJUM' && k !== 'SEM DIETA PRESCRITA');
+  if (fora.length) $('pedBig').insertAdjacentHTML('afterend', `<p class="hint" id="pedFora">Fora dos pedidos (sem prato): ${fora.map(([k, v]) => esc(k) + ' ' + v).join(' · ')}</p>`);
+  $('pedMsg').textContent = pedSummary();
+  if (!$('pedSp').contains(document.activeElement)) $('pedSp').innerHTML = sp.map(x => `<div class="sp${x.review ? ' rev' : ''}"><button class="x" data-delped="${esc(x.k)}">Remover</button><header><span class="bed">${esc(x.leito)}</span>${x.idadeMeses != null ? `<span class="tag">${esc(idadeTxt(x.idadeMeses))}</span>` : ''}${x.review ? ' <span class="tag w">conferir</span>' : ''}</header>
+    <textarea data-psp="${esc(x.k)}" aria-label="Prato do leito ${esc(x.leito)}">${esc(x.plate)}</textarea>
+    <div class="bl"><b>BLOQUEIOS E ALERGIAS</b>${x.bloq ? `<textarea data-pbl="${esc(x.k)}" aria-label="Bloqueios do leito ${esc(x.leito)}">${esc(x.bloq)}</textarea>` : '<span class="none">Nenhum bloqueio no mapa</span>'}${(x.block || []).length ? `<div class="chips">${x.block.map(t => `<span class="tag">sem ${esc(t)}</span>`).join('')}</div>` : ''}</div>
+    ${x.changes.length ? `<ul>${x.changes.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}${x.hidden && x.hidden.length ? `<p class="hint">Confirmar no preparo: ${esc(x.hidden.join(', '))}</p>` : ''}</div>`).join('');
+}
+$('pedSp').addEventListener('input', e => {
+  const t = e.target, k = t.dataset.psp || t.dataset.pbl; if (!k) return;
+  const x = (S.ped.sp || []).find(y => y.k === k);
+  if (t.dataset.psp) { S.ped.ovrSp[k] = t.value; if (x) x.plate = t.value; } else { S.ped.ovrBl[k] = t.value; if (x) x.bloq = t.value; }
+});
+function autoExtra() {
+  if (S.menu.pedMassa) return S.menu.pedMassa.toUpperCase();
+  const o1 = S.menu.op1.prot || '', o2 = S.menu.op2.prot || '';
+  if (/macarr|massa|espaguete|penne|talharim/i.test(o1)) return o1.toUpperCase();
+  const prot = (S.menu.pedProt || '').split(/\s+ou\s+|,/i)[0].trim() || o2 || o1;
+  return prot ? ('MACARRÃO COM ' + prot).toUpperCase() : 'MACARRÃO COM PROTEÍNA DO DIA';
+}
+function pedExtra() {
+  const q1 = +S.menu.pedExtraQtd || 0, q2 = +S.menu.pedExtra2Qtd || 0;
+  const t1 = E.U(S.menu.pedExtraTxt || autoExtra()), t2 = E.U(S.menu.pedExtra2Txt || '');
+  const parts = [q1 ? `${q1} ${q1 === 1 ? 'EXTRA' : 'EXTRAS'}: ${t1}` : '', q2 && t2 ? `${q2} ${q2 === 1 ? 'EXTRA' : 'EXTRAS'}: ${t2}` : ''].filter(Boolean);
+  return { qtd: q1 + (t2 ? q2 : 0), txt: parts.join('     ') };
+}
+// Linha no formato da planilha: prato - bloqueios - idade
+const pedRow = x => [x.plate, x.bloq, x.idadeMeses != null ? idadeTxt(x.idadeMeses) : ''].filter(Boolean).join(' - ');
+const pedLineText = x => `${x.leito} – ${pedRow(x)}`;
+function pedSummary() {
+  const sp = S.ped.sp || [], ex = pedExtra(), oth = (S.ped.other || {}).JEJUM || 0;
+  return [`CONTAGEM PEDIATRIA - ${MEAL[S.meal]} - ${br(S.date)}`, '', `EXTRA INFANTIL: ${ex.txt || '0'}`, `PEDIDOS ESPECIAIS: ${sp.length}`, `TOTAL DE PEDIDOS: ${sp.length + ex.qtd}`, ...(oth ? [`EM JEJUM: ${oth}`] : [])].join('\n');
+}
+document.addEventListener('click', e => {
+  const r = e.target.closest('[data-rmped]'); if (r) { S.ped.floors.splice(+r.dataset.rmped, 1); $('pedSp').innerHTML = ''; pedRecalc(); return; }
+  const d = e.target.closest('[data-delped]'); if (d) { S.ped.del[d.dataset.delped] = 1; $('pedSp').innerHTML = ''; pedRecalc(); }
+});
+const setPed = beds => { S.ped.beds = beds; S.ped.ovrSp = {}; $('pedSp').innerHTML = ''; pedRecalc(); };
+$('pedFile').onchange = async e => {
+  const fs = [...e.target.files]; e.target.value = '';
+  for (const f of fs) {
+    try {
+      if (/\.pdf$/i.test(f.name)) {
+        $('pedMsg2').textContent = 'Lendo ' + f.name + '…';
+        const r = await readPdfMap(f);
+        if (!r.beds.length) { $('pedMsg2').textContent = f.name + ': não encontrei leitos.'; continue; }
+        const name = r.andar || f.name.replace(/\.pdf$/i, '');
+        S.ped.floors = S.ped.floors.filter(x => x.andar !== name);
+        S.ped.floors.push({ andar: name, servico: r.servico, beds: r.beds });
+        $('pedMsg2').textContent = '';
+      } else colPicker($('pedCols'), await fileToRows(f), setPed);
+    } catch (err) { $('pedMsg2').textContent = `Não consegui ler ${f.name}: ${err.message || err}`; }
+  }
+  $('pedSp').innerHTML = ''; pedRecalc();
+};
+$('pedCopySp').onclick = e => copyText([pedSummary(), '', ...(S.ped.sp || []).map(pedLineText)].join('\n'), e.target);
+$('pedXlsx').onclick = async () => {
+  const msg = $('pedXlsxMsg'); msg.textContent = 'Montando planilha…';
+  try {
+    await needExcelJS();
+    const wb = new ExcelJS.Workbook(); const f = $('pedWb').files[0];
+    if (f) await wb.xlsx.load(await f.arrayBuffer());
+    const [y, m, d] = S.date.split('-'); const nm = `${d}-${m}`;
+    let ws = wb.worksheets.find(w => w.name.trim() === nm);
+    const tpl = [...wb.worksheets].reverse().find(w => w !== ws && /CONTAGEM PEDIATRIA/i.test(String(w.getCell('A2').value || '')));
+    const st = c => tpl ? JSON.parse(JSON.stringify(tpl.getCell(c).style || {})) : null;
+    const thin = { style: 'thin', color: { argb: 'FFBFB8AE' } }, box = { top: thin, left: thin, bottom: thin, right: thin };
+    const ST = {
+      title: st('A2') || { font: { bold: true, size: 14 } },
+      exA: st('A3') || { font: { bold: true }, border: box }, exB: st('B3') || { font: { bold: true }, alignment: { wrapText: true, vertical: 'middle' }, border: box },
+      head: st('B4') || { font: { bold: true }, alignment: { horizontal: 'center' }, border: box },
+      a: st('A5') || { font: { bold: true }, alignment: { horizontal: 'center', vertical: 'middle' }, border: box },
+      b: st('B5') || { alignment: { wrapText: true, vertical: 'middle' }, border: box },
+    };
+    if (!ws) {
+      ws = wb.addWorksheet(nm);
+      ws.getColumn(1).width = tpl?.getColumn(1).width || 14; ws.getColumn(2).width = tpl?.getColumn(2).width || 120;
+    }
+    // almoço: título na linha 2; jantar: título na linha 35 (como na planilha de vocês)
+    const r0 = S.meal === 'almoco' ? 1 : 34;
+    for (let r = r0; r < r0 + 33; r++) for (let c = 1; c <= 4; c++) { const cell = ws.getCell(r, c); if (!cell.isMerged) { cell.value = null; } }
+    const put = (r, c, v, s) => { const cell = ws.getCell(r, c); cell.value = v; if (s) cell.style = JSON.parse(JSON.stringify(s)); };
+    const sp = S.ped.sp || [], ex = pedExtra();
+    put(r0 + 1, 1, `CONTAGEM PEDIATRIA - ${MEAL[S.meal]} - ${br(S.date)}`, ST.title);
+    put(r0 + 2, 1, 'EXTRA INFANTIL', ST.exA); put(r0 + 2, 2, ex.txt || '—', ST.exB);
+    put(r0 + 3, 2, 'Pedidos Especiais', ST.head);
+    let r = r0 + 4, cut = 0;
+    for (const x of sp) {
+      if (r >= r0 + 33) { cut++; continue; }
+      put(r, 1, /^\d+$/.test(x.leito) ? +x.leito : x.leito, ST.a); put(r, 2, richCell([{ t: x.plate + (x.bloq || x.idadeMeses != null ? ' - ' : '') }, { t: x.bloq, red: true }, { t: x.idadeMeses != null ? (x.bloq ? ' - ' : '') + idadeTxt(x.idadeMeses) : '' }], ST.b), ST.b);
+      if (tpl?.getRow(5).height) ws.getRow(r).height = tpl.getRow(5).height;
+      r++;
+    }
+    ws.pageSetup = Object.assign({}, ws.pageSetup, { printArea: 'A1:B66', paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } });
+    const buf = await wb.xlsx.writeBuffer();
+ await saveFile({ filename: f ? f.name : `Contagem de dieta pediatria ${nm}.xlsx`, data: new Blob([buf]) });
+    msg.textContent = `Pronto: aba ${nm}, ${MEAL[S.meal].toLowerCase()}.` + (cut ? ` Atenção: ${cut} pedidos não couberam no bloco; copie a lista.` : '');
+  } catch (e) { msg.textContent = e?.code === 'declined' ? 'Download cancelado.' : 'Não deu certo: ' + (e.message || e.code || e); }
+};
+
+// ---------- ajustes ----------
+const lines = s => s.split('\n').map(x => x.trim()).filter(Boolean);
+function fillCfgForm() {
+  const c = S.cfg;
+  $('cfgProt').value = c.reservasProt.join('\n'); $('cfgVegRes').value = c.reservasVeg.join('\n'); $('cfgPure').value = c.reservasPure.join('\n');
+  $('cfgPurePast').value = c.purePastosa; $('cfgDm').value = c.dmSufixo; $('cfgBrMolho').checked = c.brandaSemMolho; $('cfgPastLeg').checked = c.pastosaLegumes; $('cfgPref').checked = !!c.prefGeraEspecial;
+  $('cfgAf').value = c.antiferm.map(k => E.FOOD_LABEL[k] || k).join(', ');
+  $('cfgSeleta').value = Object.entries(c.legExpand).map(([k, v]) => `${k} = ${v}`).join('\n');
+  $('cfgAuto').value = c.autoextTexto; $('cfgSopaDM').value = c.sopaDM || DEF_CFG.sopaDM; $('cfgCond').value = (c.conditions || DEF_CFG.conditions).map(x => `${x.nome} | ${x.palavras} | ${x.sai}`).join('\n'); $('cfgNoBeds').value = c.noBeds || ''; const jt = { ...DEF_CFG.jjTpl, ...(c.jjTpl || {}) }; ['G', 'B', 'BDM', 'DM', 'PF', 'HG'].forEach(k => $('cfgJJ' + k).value = jt[k]); $('cfgPedG').value = c.pedGeral || 'TIRAS'; $('cfgPedB').value = c.pedBranda || 'DESFIADA';
+}
+$('cfgSave').onclick = async () => {
+  const c = S.cfg;
+  c.reservasProt = lines($('cfgProt').value).map(E.U); c.reservasVeg = lines($('cfgVegRes').value).map(E.U); c.reservasPure = lines($('cfgPure').value).map(E.U);
+  c.purePastosa = E.U($('cfgPurePast').value); c.dmSufixo = E.U($('cfgDm').value); c.brandaSemMolho = $('cfgBrMolho').checked; c.pastosaLegumes = $('cfgPastLeg').checked; c.prefGeraEspecial = $('cfgPref').checked;
+  c.antiferm = E.scanFoods(E.N($('cfgAf').value));
+  c.legExpand = Object.fromEntries(lines($('cfgSeleta').value).map(l => l.split('=')).filter(p => p.length === 2).map(([k, v]) => [E.U(k), v.trim()]));
+  c.autoextTexto = E.U($('cfgAuto').value); c.sopaDM = E.U($('cfgSopaDM').value) || DEF_CFG.sopaDM;
+  c.conditions = lines($('cfgCond').value).map(l => l.split('|').map(x => x.trim())).filter(p => p.length >= 3 && p[0] && p[1]).map(([nome, palavras, sai]) => ({ nome: E.U(nome), palavras, sai })); c.noBeds = $('cfgNoBeds').value.trim(); c.jjTpl = Object.fromEntries(['G', 'B', 'BDM', 'DM', 'PF', 'HG'].map(k => [k, E.U($('cfgJJ' + k).value) || DEF_CFG.jjTpl[k]])); c.pedGeral = $('cfgPedG').value; c.pedBranda = $('cfgPedB').value;
+  $('cfgState').textContent = 'Salvando…';
+  try { await writeDoc('config/main', JSON.parse(JSON.stringify(c))); $('cfgState').textContent = 'Salvo.'; } catch (e) { $('cfgState').textContent = 'Não salvou: ' + (e.message || e.code); }
+  fillCfgForm(); renderAll();
+};
+
+// ---------- geral ----------
+async function copyText(t, btn) {
+  try { await navigator.clipboard.writeText(t); const o = btn.textContent; btn.textContent = 'Copiado ✓'; setTimeout(() => btn.textContent = o, 1500); }
+  catch { btn.textContent = 'Selecione o texto e copie'; }
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-copy]'); if (b) copyText($(b.dataset.copy).textContent, b); });
+function renderAll() { renderMenuSide(); recalc(); renderJJ(); pedRecalc(); }
+function setUi(t) {
+  if (t) document.documentElement.dataset.ui = t; else delete document.documentElement.dataset.ui;
+  try { t ? localStorage.setItem('cd:tela', t) : localStorage.removeItem('cd:tela'); } catch {}
+  const cur = document.documentElement.dataset.ui || (matchMedia('(prefers-color-scheme: dark)').matches ? 'noite' : 'dia');
+  document.querySelectorAll('[data-ui-set]').forEach(b => b.setAttribute('aria-pressed', b.dataset.uiSet === cur));
+}
+document.querySelectorAll('[data-ui-set]').forEach(b => b.onclick = () => setUi(b.dataset.uiSet));
+setUi(document.documentElement.dataset.ui);
+const VIEWS = ['cardapio', 'contagem', 'jejum', 'pediatria', 'ajustes'];
+function route() {
+  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'cardapio';
+  VIEWS.forEach(x => $('v-' + x).classList.toggle('on', x === v));
+  document.querySelectorAll('#tabs a').forEach(a => { if (a.getAttribute('href') === '#' + v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+}
+addEventListener('hashchange', route);
+$('dt').value = S.date;
+$('dt').onchange = () => { if ($('dt').value) { S.date = $('dt').value; S.dirty = null; loadMenu(); } };
+const setMeal = m => { S.meal = m; S.dirty = null; $('m-almoco').setAttribute('aria-pressed', m === 'almoco'); $('m-jantar').setAttribute('aria-pressed', m === 'jantar'); loadMenu(); };
+$('m-almoco').onclick = () => setMeal('almoco'); $('m-jantar').onclick = () => setMeal('jantar');
+$('m-almoco').setAttribute('aria-pressed', S.meal === 'almoco'); $('m-jantar').setAttribute('aria-pressed', S.meal === 'jantar');
+route(); fillMenuForm(); fillCfgForm(); renderAll();
+(async () => {
+  try { db = await Promise.race([window.claude?.use?.('db') ?? null, new Promise(r => setTimeout(() => r(null), 15000))]); } catch { db = null; }
+  await loadCfg(); await loadMenu();
+})();
+}
+
+</script>
 </body>
 </html>
