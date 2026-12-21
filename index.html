@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contagem de dietas</title>
+<meta name="claude:search" content="Ferramenta de copa hospitalar para lançar o cardápio do dia, ler os mapas das copeiras em PDF por andar e gerar a contagem por dieta e os pratos especiais conforme alergias, intolerâncias e bloqueios. Também monta o pedido de marmitas de término de jejum e exporta a planilha de contagem em Excel. Visual sóbrio em branco, preto, azul-marinho e marrom, com modos de tela dia, noite e conforto.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>try{const t=localStorage.getItem('cd:tela');if(t)document.documentElement.dataset.ui=t}catch(e){}</script>
+<style>
+/* Dia */
+:root{color-scheme:light;--bg:#ffffff;--ink:#111317;--mut:#5d6370;--line:#e7e4e0;--card:#faf9f7;--em:#0b2545;--emk:#0b2545;--on:#ffffff;--pk:#f2ebe4;--pki:#6b4226;--br:#8a5a3b;--warn:#fff6dc;--warni:#5a4300;--red:#d00000;--sh:0 1px 2px rgba(11,37,69,.06),0 6px 20px rgba(11,37,69,.05)}
+/* Noite */
+:root[data-ui=noite]{color-scheme:dark;--bg:#0c1018;--ink:#eceef2;--mut:#9aa3b3;--line:#232b3a;--card:#121827;--em:#3d6bb3;--emk:#a9c4f0;--on:#ffffff;--pk:#2a2119;--pki:#e6c6a6;--br:#c8946a;--warn:#2f2710;--warni:#ffe39a;--red:#ff6b6b;--sh:none}
+@media (prefers-color-scheme:dark){:root:not([data-ui]){color-scheme:dark;--bg:#0c1018;--ink:#eceef2;--mut:#9aa3b3;--line:#232b3a;--card:#121827;--em:#3d6bb3;--emk:#a9c4f0;--on:#ffffff;--pk:#2a2119;--pki:#e6c6a6;--br:#c8946a;--warn:#2f2710;--warni:#ffe39a;--red:#ff6b6b;--sh:none}}
+/* Conforto ocular: fundo quente, menos azul e menos contraste */
+:root[data-ui=conforto]{color-scheme:light;--bg:#f3ebdd;--ink:#2e241b;--mut:#6f604f;--line:#dccdb6;--card:#ede2cf;--em:#4a3326;--emk:#4a3326;--on:#f8f1e5;--pk:#e4d3ba;--pki:#5a3a22;--br:#8a5a3b;--warn:#f0dfb0;--warni:#4d3a00;--red:#b00000;--sh:none}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip;transition:background .2s,color .2s}
+h1,h2,h3{font-weight:800;line-height:1.1;margin:0;letter-spacing:-.01em}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{font-size:16px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--br);outline-offset:1px}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:8px 14px;font-weight:600;cursor:pointer}
+button:hover{border-color:var(--mut)}
+button.pri{background:var(--em);border-color:var(--em);color:var(--on)}
+pre,.scroll{overflow-x:auto}
+label{display:block;font-size:13px;font-weight:600;margin:12px 0 5px;color:var(--mut)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--bg);border-bottom:1px solid var(--line)}
+header .wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;padding-top:16px;padding-bottom:14px}
+.brand{display:flex;gap:12px;align-items:center}
+.mark{width:42px;height:42px;border-radius:12px;background:var(--em);display:grid;place-items:center;flex:none}
+.mark i{display:block;width:18px;height:18px;border:3px solid var(--on);border-radius:50%;border-bottom-color:var(--br)}
+header h1{font-size:clamp(24px,4.5vw,34px)}
+header p{margin:2px 0 0;color:var(--mut);font-size:14px}
+.when{display:flex;gap:8px;flex-wrap:wrap;justify-content:end;align-items:center}
+.when input{width:auto}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}
+.seg button{border:0;border-radius:9px;background:transparent;min-width:78px;min-height:38px;color:var(--mut)}
+.seg button[aria-pressed=true]{background:var(--em);color:var(--on)}
+nav{background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+nav .wrap{display:flex;gap:4px;overflow-x:auto;padding-top:6px;padding-bottom:6px}
+nav a{flex:none;color:var(--mut);text-decoration:none;font-weight:600;font-size:15px;padding:9px 14px;border-radius:99px;min-height:40px;display:flex;align-items:center}
+nav a[aria-current=page]{background:var(--pk);color:var(--pki);font-weight:700}
+#sync{font-size:13px;color:var(--mut);padding-top:10px}
+@media(max-width:700px){header .wrap{grid-template-columns:1fr}.when{justify-content:start}}
+</style>
+<header><div class="wrap">
+  <div class="brand"><div class="mark" aria-hidden="true"><i></i></div><div><h1>Contagem de dietas</h1><p>Nutrição · copa</p></div></div>
+  <div class="when">
+    <input type="date" id="dt" aria-label="Data">
+    <div class="seg" role="group" aria-label="Refeição"><button id="m-almoco" aria-pressed="false">Almoço</button><button id="m-jantar" aria-pressed="true">Jantar</button></div>
+    <div class="seg" role="group" aria-label="Tela"><button data-ui-set="dia">Dia</button><button data-ui-set="noite">Noite</button><button data-ui-set="conforto">Conforto</button></div>
+  </div>
+</div></header>
+<nav><div class="wrap" id="tabs">
+  <a href="#cardapio">Cardápio</a><a href="#contagem">Contagem adulto</a><a href="#jejum">Término de jejum</a><a href="#pediatria">Pediatria</a><a href="#ajustes">Ajustes</a>
+</div></nav>
+<div class="wrap" id="sync">Carregando…</div>
+
+<style>
+section.v{display:none;padding:18px 0 48px}section.v.on{display:block}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:820px){.g2,.g3{grid-template-columns:minmax(0,1fr)}}
+.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--sh)}
+.box h2{font-size:24px}.box h3{font-size:19px;margin-top:4px}
+.op h2{display:flex;gap:10px;align-items:center}
+.op h2 span{background:var(--em);color:var(--on);border-radius:8px;padding:2px 9px;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{min-height:36px;padding:4px 12px;border-radius:99px;border:1px solid var(--line);font-size:14px;font-weight:600;background:var(--bg)}
+.chip[aria-pressed=true]{background:var(--pk);color:var(--pki);border-color:var(--pki)}
+.chip.auto::after{content:" ·auto";font-weight:400;opacity:.7}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.msg{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:15px;margin:10px 0 0}
+.lines{margin:8px 0 0;padding:0;list-style:none}
+.lines li{padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.lines b{display:block;font-size:13px;color:var(--br)}
+.hint{font-size:14px;color:var(--mut);margin:6px 0 0}
+.ck{display:flex;gap:8px;align-items:center;font-size:15px;font-weight:600;color:var(--ink);margin:10px 0 0}
+.ck input{width:22px;height:22px}
+</style>
+<section class="v" id="v-cardapio"><div class="wrap">
+  <div class="g2">
+    <div class="box op" id="op1box"></div>
+    <div class="box op" id="op2box"></div>
+  </div>
+  <div class="box" style="margin-top:18px">
+    <h2>Restante do cardápio</h2>
+    <div class="g3">
+      <div><label for="legDia">Legumes do dia</label><input id="legDia"></div>
+      <div><label for="sopa">Sopa</label><input id="sopa"></div>
+      <div><label for="salada">Salada</label><input id="salada"></div>
+      <div><label for="veg">Vegano / vegetariano</label><input id="veg"></div>
+      <div><label for="protPastosa">Proteína da pastosa adulto (se diferente)</label><input id="protPastosa" placeholder="Vazio = segue a opção do dia"></div>
+    </div>
+  </div>
+  <div class="box" style="margin-top:18px">
+    <h2>Pediatria</h2>
+    <p class="hint">A forma da proteína (em tiras, desfiada, pastosa…) é escolhida por leito, pela idade e pela dieta.</p>
+    <div class="g3">
+      <div><label for="pedProt">Proteínas (a primeira é a padrão)</label><input id="pedProt" placeholder="Ex.: carne ou frango"></div>
+      <div><label for="pedAcomp">Acompanhamento</label><input id="pedAcomp"></div>
+      <div><label for="pedLeg">Legumes</label><input id="pedLeg" placeholder="Vazio = legumes do dia"></div>
+      <div><label for="pedMassa">Massa do dia</label><input id="pedMassa"></div>
+    </div>
+  </div>
+  <div class="g2" style="margin-top:18px">
+    <div class="box"><h2>Mensagem para o grupo</h2><div class="msg" id="waMsg"></div><div class="row"><button class="pri" data-copy="waMsg">Copiar mensagem</button><span class="hint" id="saveState"></span></div></div>
+    <div class="box"><h2>Como sai cada dieta hoje</h2><p class="hint">Montado automaticamente a partir do cardápio. Opção 1 com massa, risoto ou similar faz as dietas especiais usarem a Opção 2.</p><ul class="lines" id="stdLines"></ul></div>
+  </div>
+</div></section>
+
+<style>
+.drop{border:1.5px dashed var(--br);border-radius:16px;padding:22px;text-align:center;background:var(--card)}
+.drop input[type=file]{max-width:320px;margin:8px auto 0;display:block}
+.counts{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:0;margin-top:8px}
+.counts div{padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.counts input{text-align:center;font-weight:800;font-size:18px;padding:6px}
+.big{display:flex;gap:18px;flex-wrap:wrap;margin:6px 0 14px}
+.big div{font-size:14px;color:var(--mut)}.big b{display:block;font-size:40px;line-height:1;color:var(--ink)}
+.sp{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px;background:var(--bg)}
+.sp.rev{border-color:#c99a2e;background:var(--warn)}
+.sp header{all:unset;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.sp .bed{font-size:26px;font-weight:800}
+.tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--pk);color:var(--pki)}
+.tag.w{background:#c99a2e;color:#1d1600}
+.sp textarea{margin-top:8px;min-height:120px;font-size:15px}
+.sp ul{margin:6px 0 0;padding-left:18px;font-size:14px;color:var(--mut)}
+.sp .x{float:right;min-height:36px;padding:4px 10px;font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px;border-bottom:1px solid var(--line);vertical-align:top}
+td input{padding:6px;font-size:14px}
+details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.mapsel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(max-width:700px){.mapsel{grid-template-columns:1fr}}
+.priv{font-size:13px;color:var(--mut)}
+.alert{border:1.5px solid #c99a2e;background:var(--warn);color:var(--ink);border-radius:16px;padding:16px 18px;margin:0 0 16px}
+.alert h3{font-size:20px;color:var(--warni);display:flex;gap:8px;align-items:center}
+.alert h3::before{content:"!";display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#c99a2e;color:#1d1600;font-size:16px}
+.alert .al{padding:10px 0;border-top:1px solid color-mix(in srgb,#c99a2e 40%,transparent)}
+.alert .al:first-of-type{border-top:0}
+.alert .al b{display:block}
+.alert .beds{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.alert .beds span{font-weight:800;font-size:17px;background:var(--bg);border:1px solid #c99a2e;border-radius:8px;padding:3px 10px}
+.alert .why{font-size:14px;color:var(--mut)}
+.floor,.qrow{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.qrow button,.floor button{flex:none;min-height:40px;font-size:14px}
+.pedgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:0 14px}
+.bl{margin-top:8px;border-left:4px solid var(--br);background:var(--pk);color:var(--pki);border-radius:8px;padding:8px 10px}
+.bl b{display:block;font-size:12px;letter-spacing:.02em}
+.bl textarea{min-height:60px;margin-top:4px;background:var(--bg);border-color:color-mix(in srgb,var(--pki) 30%,transparent);color:var(--red);font-weight:800}
+.sp .bl textarea{min-height:54px}
+.bl .none{font-size:14px}
+</style>
+<section class="v" id="v-contagem"><div class="wrap">
+  <div class="drop">
+    <h2>Mapa das copeiras</h2>
+    <p class="hint">Envie os PDFs "Controle Dietoterápico - Copeira" de todos os andares de uma vez, inclusive a pediatria: o app separa a pediatria sozinho. Também aceita Excel ou CSV.</p>
+    <input type="file" id="mapFile" accept=".pdf,.xlsx,.xls,.csv,.txt" multiple>
+    <p class="hint" id="floorMsg"></p>
+    <div id="floorList" style="text-align:left"></div>
+    <details style="text-align:left;margin-top:8px"><summary>Colar linhas do Excel (leito, dieta, observação)</summary>
+      <textarea id="mapPaste" rows="6"></textarea>
+      <div class="row"><button id="mapPasteGo">Usar estas linhas</button></div>
+    </details>
+    <p class="priv">Os dados dos pacientes ficam só nesta tela: não são salvos nem enviados.</p>
+  </div>
+  <div id="mapCols" style="margin-top:14px"></div>
+  <div id="resArea" style="display:none">
+    <div id="alerts"></div>
+    <div class="big" id="bigNums"></div>
+    <div class="g2">
+      <div class="box">
+        <h2>Contagem (parte de cima)</h2>
+        <p class="hint">Leitos sem alteração. Ajuste o número se precisar.</p>
+        <div class="counts" id="countList"></div>
+        <div id="otherList"></div>
+        <div class="msg" id="sumMsg"></div>
+        <div class="row"><button class="pri" data-copy="sumMsg">Copiar contagem</button></div>
+      </div>
+      <div class="box">
+        <h2>Pratos especiais</h2>
+        <p class="hint">Amarelo = conferir com a cozinha (proteína de reserva ou alergia que depende do preparo). Edite o texto à vontade.</p>
+        <div class="row"><button id="addSp">+ Prato especial manual</button><button class="pri" id="copySp">Copiar lista</button></div>
+        <div id="spList"></div>
+      </div>
+    </div>
+    <div class="box" style="margin-top:18px">
+      <h2>Planilha de contagem</h2>
+      <p class="hint">Para acrescentar o dia na sua planilha do mês, escolha o arquivo dela (opcional). A aba do dia é criada com a mesma formatação da última aba; almoço na linha 1 e jantar na linha 61. Sem arquivo, sai uma planilha nova.</p>
+      <div class="row"><input type="file" id="wbFile" accept=".xlsx" style="max-width:360px"><button class="pri" id="xlsxBtn">Baixar planilha (.xlsx)</button></div>
+      <p class="hint" id="xlsxMsg"></p>
+    </div>
+    <details class="box" style="margin-top:18px"><summary id="quietSum">Bloqueios sem impacto</summary><p class="hint">Leitos com bloqueio que não coincide com o cardápio de hoje: entram na contagem normal.</p><div id="quietList"></div></details>
+    <details class="box" style="margin-top:18px"><summary id="bedSum">Leitos importados</summary><div class="scroll"><table id="bedTbl"></table></div></details>
+  </div>
+</div></section>
+
+<style>
+.jj{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.jj input{font-size:22px;font-weight:800;text-align:center}
+.jj b{display:block}.jj span{font-size:14px;color:var(--mut)}
+.jj textarea{font-size:14px}
+.counts textarea.lt{margin-top:4px;font-size:13px;padding:6px 8px;min-height:44px;color:var(--mut)}
+</style>
+<section class="v" id="v-jejum"><div class="wrap">
+  <style>
+  .jjin{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:8px 12px;align-items:center;margin-top:8px}
+  .jjin label{margin:0;font-size:15px;color:var(--ink);font-weight:500}
+  .jjin input{text-align:center;font-weight:800;background:#fff9c4;color:#0000c8;border-color:#e6d77a}
+  :root[data-ui=noite] .jjin input{background:#3a3410;color:#ffe97a}
+  .jjt{width:100%;border-collapse:collapse;margin-top:10px}
+  .jjt th{background:#1f4e78;color:#fff;font-size:14px;padding:8px}
+  .jjt td{border-bottom:1px solid var(--line);padding:8px;vertical-align:top}
+  .jjt td:first-child{font-weight:800;white-space:nowrap}
+  .jjt .q{width:84px}.jjt .q input{text-align:center;font-weight:800;font-size:20px;background:#c6e0b4;color:#111;border-color:#a9cf8f;padding:6px}
+  .jjt textarea{font-size:14px;min-height:64px}
+  .gastro{margin-top:12px;background:#ffc000;color:#c00000;font-weight:800;border-radius:10px;padding:10px 14px}
+  .ttl{background:#ffff00;color:#ff0000;font-weight:800;font-size:26px;text-align:center;border-radius:8px;padding:6px}
+  @media(max-width:600px){.jjt td:first-child{white-space:normal}}
+  </style>
+  <div class="g2">
+    <div class="box">
+      <h2>Painel de apoio</h2>
+      <p class="hint" id="jjHint"></p>
+      <h3 style="margin-top:14px">Procedimentos do dia</h3>
+      <div class="jjin">
+        <label for="jjCir">Total de cirurgias do dia</label><input id="jjCir" type="number" min="0" inputmode="numeric">
+        <label for="jjNas">Pastosa fria (nasais / septonasal)</label><input id="jjNas" type="number" min="0" inputmode="numeric">
+        <label for="jjCol">Hipogordura / HG (colecistectomias)</label><input id="jjCol" type="number" min="0" inputmode="numeric">
+        <label for="jjGas">Gastroplastias (alerta visual)</label><input id="jjGas" type="number" min="0" inputmode="numeric">
+      </div>
+      <h3 style="margin-top:18px">Estoque atual (marmitas prontas)</h3>
+      <div class="jjin" id="jjStock"></div>
+      <h3 style="margin-top:18px">Do dia</h3>
+      <div class="row"><span class="hint">Proteína:</span><div class="seg" role="group" aria-label="Proteína das marmitas"><button data-jjprot="CARNE">Carne</button><button data-jjprot="FRANGO">Frango</button></div></div>
+      <label for="jjPure">Purê</label><input id="jjPure">
+    </div>
+    <div class="box">
+      <div class="ttl">TÉRMINO DE JEJUM</div>
+      <p style="margin:8px 0 0"><b>Data:</b> <span id="jjDate"></span></p>
+      <table class="jjt"><thead><tr><th>Tipo de dieta</th><th>Qtd.</th><th>Cardápio do dia</th></tr></thead><tbody id="jjList"></tbody></table>
+      <div id="jjGasAlert"></div>
+      <p class="hint">Quantidades calculadas como na planilha: geral e branda = metade das cirurgias + 10; DM e branda DM = 5; pastosa fria = nasais; HG = colecistectomias; sempre menos o estoque. Dá para mudar o número e o texto.</p>
+      <div class="row"><button class="pri" id="jjXlsx">Baixar planilha para imprimir</button><button data-copy="jjMsg">Copiar pedido</button></div>
+      <div class="row"><input type="file" id="jjWb" accept=".xlsx" style="max-width:340px"><span class="hint">Opcional: a planilha de término de vocês, para preencher nela.</span></div>
+      <p class="hint" id="jjXlsxMsg"></p>
+      <div class="msg" id="jjMsg" style="display:none"></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="v" id="v-pediatria"><div class="wrap">
+  <div class="drop">
+    <h2>Mapa da pediatria</h2>
+    <p class="hint">Envie o PDF do mapa da pediatria. Todo leito sai como prato especial: até 2 anos, proteína desfiada; demais crianças, em tiras (ou desfiada, moída ou pastosa, conforme a dieta e o que estiver escrito no mapa).</p>
+    <input type="file" id="pedFile" accept=".pdf,.xlsx,.xls,.csv,.txt" multiple>
+    <p class="hint" id="pedMsg2"></p>
+    <div id="pedFloors" style="text-align:left"></div>
+  </div>
+  <div id="pedCols" style="margin-top:14px"></div>
+  <div id="pedAlerts" style="margin-top:18px"></div>
+  <div id="pedRes" style="display:none;margin-top:18px">
+    <div class="g2">
+      <div class="box">
+        <h2>Pedidos</h2>
+        <div class="big" id="pedBig"></div>
+        <div class="g2" style="gap:10px">
+          <div><label for="pedExtraQtd">Extras infantis</label><input id="pedExtraQtd" type="number" min="0" inputmode="numeric"></div>
+          <div><label for="pedExtraTxt">Prato dos extras</label><input id="pedExtraTxt"></div>
+          <div><label for="pedExtra2Qtd">Outro extra (opcional)</label><input id="pedExtra2Qtd" type="number" min="0" inputmode="numeric"></div>
+          <div><label for="pedExtra2Txt">Prato do outro extra</label><input id="pedExtra2Txt" placeholder="Ex.: macarrão com molho + frango desfiado"></div>
+        </div>
+        <div class="msg" id="pedMsg"></div><div class="row"><button class="pri" data-copy="pedMsg">Copiar resumo</button></div>
+      </div>
+      <div class="box">
+        <h2>Planilha da pediatria</h2>
+        <p class="hint">No modelo de vocês: título, EXTRA INFANTIL e "Pedidos Especiais", com cada leito no formato prato - bloqueios - idade. Almoço no topo, jantar a partir da linha 35. Para acrescentar na planilha do mês, escolha o arquivo dela (opcional).</p>
+        <div class="row"><input type="file" id="pedWb" accept=".xlsx" style="max-width:360px"><button class="pri" id="pedXlsx">Baixar planilha (.xlsx)</button></div>
+        <p class="hint" id="pedXlsxMsg"></p>
+      </div>
+    </div>
+    <div class="box" style="margin-top:18px"><h2>Pratos da pediatria</h2><p class="hint">Amarelo = conferir. Os bloqueios e alergias de cada criança aparecem logo abaixo do prato.</p><div class="row"><button class="pri" id="pedCopySp">Copiar lista</button></div><div id="pedSp" class="pedgrid"></div></div>
+  </div>
+</div></section>
+
+<section class="v" id="v-ajustes"><div class="wrap">
+  <div class="g2">
+    <div class="box">
+      <h2>Substituições</h2>
+      <label for="cfgProt">Proteínas de reserva (uma por linha, em ordem de preferência)</label><textarea id="cfgProt" rows="5"></textarea>
+      <label for="cfgVegRes">Reservas vegetarianas</label><textarea id="cfgVegRes" rows="3"></textarea>
+      <label for="cfgPure">Acompanhamentos de reserva</label><textarea id="cfgPure" rows="4"></textarea>
+      <label for="cfgPurePast">Purê padrão da pastosa</label><input id="cfgPurePast">
+    </div>
+    <div class="box">
+      <h2>Regras das dietas</h2>
+      <label for="cfgDm">Texto que acompanha DM</label><input id="cfgDm">
+      <label class="ck"><input type="checkbox" id="cfgBrMolho"> Branda/leve sai sem molho</label>
+      <label class="ck"><input type="checkbox" id="cfgPastLeg"> Pastosa leva legumes batidos</label>
+      <label class="ck"><input type="checkbox" id="cfgPref"> Preferência de preparo (grelhado, desfiado, reforçado…) também gera prato especial</label>
+      <label for="cfgSopaDM">Sopa para diabético (quando a sopa do dia tem amido)</label><input id="cfgSopaDM">
+      <label for="cfgCond">Condutas por causa clínica (uma por linha: NOME | palavras que identificam | o que sai do prato)</label>
+      <textarea id="cfgCond" rows="5"></textarea>
+      <p class="hint">Ex.: RESTRIÇÃO DE OXALATO | OXALATO | espinafre, beterraba, acelga. Use "gorduroso", "açucarado" ou "rico em sódio" para grupos. O que estiver nos bloqueios do mapa é somado.</p>
+      <label for="cfgAf">Antifermentativa (dieta prescrita assim): itens que saem do prato</label><textarea id="cfgAf" rows="3"></textarea>
+      <label for="cfgSeleta">Composição da seleta / mix (nome = itens; um por linha)</label><textarea id="cfgSeleta" rows="3"></textarea>
+      <div class="g2" style="gap:10px"><div><label for="cfgPedG">Pediatria geral (acima de 2 anos)</label><select id="cfgPedG"><option value="TIRAS">Em tiras</option><option value="DESFIADA">Desfiada</option><option value="MOIDA">Moída</option><option value="GRELHADA">Grelhada em tiras</option></select></div>
+      <div><label for="cfgPedB">Pediatria branda/leve</label><select id="cfgPedB"><option value="DESFIADA">Desfiada</option><option value="TIRAS">Em tiras</option><option value="MOIDA">Moída</option><option value="PASTOSA">Pastosa</option></select></div></div>
+      <h3 style="margin-top:18px">Marmitas de término de jejum</h3>
+      <p class="hint">Use [PROTEÍNA], [PROTEÍNA DESFIADA], [PROTEÍNA PASTOSA], [PROTEÍNA GRELHADA], [PURÊ], [LEGUMES] e [SOPA].</p>
+      <label for="cfgJJG">Geral</label><input id="cfgJJG">
+      <label for="cfgJJB">Branda</label><input id="cfgJJB">
+      <label for="cfgJJBDM">Branda DM</label><input id="cfgJJBDM">
+      <label for="cfgJJDM">DM</label><input id="cfgJJDM">
+      <label for="cfgJJPF">Pastosa fria</label><input id="cfgJJPF">
+      <label for="cfgJJHG">Hipogordura (HG)</label><input id="cfgJJHG">
+      <label for="cfgNoBeds">Números de leito que não existem (separados por vírgula)</label><input id="cfgNoBeds" placeholder="Ex.: 413, 513">
+      <p class="hint">Assim eles não aparecem como "leito que não saiu no mapa".</p>
+      <label for="cfgAuto">Texto do protocolo de autoextermínio</label><input id="cfgAuto">
+      <div class="row"><button class="pri" id="cfgSave">Salvar ajustes</button><span class="hint" id="cfgState"></span></div>
+    </div>
+  </div>
+  <div class="box" style="margin-top:18px">
+    <h2>Como o sistema decide</h2>
+    <ul class="lines">
+      <li><b>Leito sem observação</b>Entra na contagem da linha da sua dieta (GERAL OPÇÃO 1, GERAL DM, BRANDA/LEVE HAS…).</li>
+      <li><b>Leito com bloqueio que não bate com o cardápio</b>Ex.: "sem mamão", "sem tilápia" num dia sem tilápia. Entra na contagem normal e aparece em "Bloqueios sem impacto".</li>
+      <li><b>Bloqueio, alergia ou intolerância que bate (ou pode bater) com o prato</b>Vira prato especial montado com o cardápio do dia. Dietas sem linha padrão (BRANDA HG, VEGETARIANA) também.</li>
+      <li><b>Pedido do nutricionista</b>Se o mapa traz o que enviar (ex.: "ENVIAR: PURÊ + CARNE GRELHADA + LEGUMES", "MACARRÃO BEM MACIO + PROTEÍNA PASTOSA + LEGUMES A PONTO DE AMASSAR", "ENVIAR HAMBÚRGUER"), o prato segue o pedido. PROTEÍNA, LEGUMES, PURÊ e SOPA viram os do dia; para diabético, a sopa é de abobrinha, chuchu, cenoura e berinjela. Se o pedido bater com um bloqueio, o prato fica amarelo.</li>
+      <li><b>Condutas por causa clínica</b>Hipofermentativa, restrição de oxalato, pós-colecistectomia (sem gorduroso e sem salmão) e as que vocês cadastrarem: o prato especial já sai sem esses itens, somando os bloqueios do mapa.</li>
+      <li><b>Hipossódica, DM e HG</b>HAS tira do prato o que é rico em sódio (embutidos, bacon, shoyu, feijoada, defumados…). DM tira o açucarado (molho de laranja, agridoce, mel) e batata/mandioquinha. HG tira molho, fritura e o que é gorduroso. Se não der para tirar, troca a proteína.</li>
+      <li><b>Prato sugerido, você decide</b>Todo prato (linhas de cima, especiais e marmitas) pode ser editado. "Voltar ao automático" desfaz.</li>
+      <li><b>Laxativa, obstipante, antifermentativa</b>Contam na linha da dieta base, a não ser que algum item do prato precise sair.</li>
+      <li><b>Acompanhante com bloqueio</b>Se coincidir com o prato, gera o leito com AC (ex.: 410AC).</li>
+      <li><b>Pediatria</b>Todo leito vira prato especial. Menor de 2 anos (pela data de nascimento do mapa): proteína desfiada. Pastosa: pastosa. Branda/leve e geral: conforme os ajustes acima. Se o mapa pedir desfiada, moída, em tiras ou grelhada, vale o que está no mapa.</li>
+      <li><b>Dietas sem prato da cozinha</b>Líquida (fria, sem resíduos, preparo de colonoscopia), gastroplastia, cremosa, enteral: ficam fora da contagem e dos pratos especiais.</li>
+      <li><b>Jejum e alergia a remédio</b>Jejum prescrito no horário da refeição sai da contagem; alergias a medicamento são ignoradas.</li>
+      <li><b>Proteína bloqueada</b>Tenta a outra opção do dia; se também for bloqueada, usa a primeira proteína de reserva compatível e marca para conferir.</li>
+      <li><b>Purê / acompanhamento bloqueado</b>Troca pelo da outra opção ou da reserva. Intolerância à lactose: purê sai SEM LACTOSE.</li>
+      <li><b>Legumes</b>Retira só os itens bloqueados (ou os da antifermentativa) e mantém o resto.</li>
+      <li><b>Alergias a lactose, glúten, ovo, cebola, tomate…</b>Como podem estar no preparo, o prato fica amarelo para conferir com a cozinha.</li>
+    </ul>
+  </div>
+</div></section>
+
+<script src="engine.js"></script>
+<script src="mapa.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
