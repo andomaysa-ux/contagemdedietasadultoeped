@@ -83,6 +83,7 @@ section.v{display:none;padding:18px 0 48px}section.v.on{display:block}
 .lines{margin:8px 0 0;padding:0;list-style:none}
 .lines li{padding:8px 0;border-top:1px solid var(--line);font-size:15px}
 .lines b{display:block;font-size:13px;color:var(--br)}
+.lines textarea.lt{margin-top:6px;font-size:14px;min-height:56px}
 .hint{font-size:14px;color:var(--mut);margin:6px 0 0}
 .ck{display:flex;gap:8px;align-items:center;font-size:15px;font-weight:600;color:var(--ink);margin:10px 0 0}
 .ck input{width:22px;height:22px}
@@ -114,7 +115,7 @@ section.v{display:none;padding:18px 0 48px}section.v.on{display:block}
   </div>
   <div class="g2" style="margin-top:18px">
     <div class="box"><h2>Mensagem para o grupo</h2><div class="msg" id="waMsg"></div><div class="row"><button class="pri" data-copy="waMsg">Copiar mensagem</button><span class="hint" id="saveState"></span></div></div>
-    <div class="box"><h2>Como sai cada dieta hoje</h2><p class="hint">Montado automaticamente a partir do cardápio. Opção 1 com massa, risoto ou similar faz as dietas especiais usarem a Opção 2.</p><ul class="lines" id="stdLines"></ul></div>
+    <div class="box"><h2>Como sai cada dieta hoje</h2><p class="hint">Montado a partir do cardápio. <b>Edite à mão</b> o que precisar (ex.: HG quando a preparação do dia não é magra): vale para a contagem e para a planilha. "Voltar ao automático" desfaz.</p><ul class="lines" id="stdLines"></ul></div>
   </div>
 </div></section>
 
@@ -276,6 +277,8 @@ details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
         <div class="g2" style="gap:10px">
           <div><label for="pedExtraQtd">Extras infantis</label><input id="pedExtraQtd" type="number" min="0" inputmode="numeric"></div>
           <div><label for="pedExtraTxt">Prato dos extras</label><input id="pedExtraTxt"></div>
+          <div><label for="pedAcompQtd">Acompanhantes (dieta geral)</label><input id="pedAcompQtd" type="number" min="0" inputmode="numeric"></div>
+          <div><p class="hint" id="pedAcompHint" style="margin-top:34px"></p></div>
           <div><label for="pedExtra2Qtd">Outro extra (opcional)</label><input id="pedExtra2Qtd" type="number" min="0" inputmode="numeric"></div>
           <div><label for="pedExtra2Txt">Prato do outro extra</label><input id="pedExtra2Txt" placeholder="Ex.: macarrão com molho + frango desfiado"></div>
         </div>
@@ -323,6 +326,7 @@ details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
       <label for="cfgJJDM">DM</label><input id="cfgJJDM">
       <label for="cfgJJPF">Pastosa fria</label><input id="cfgJJPF">
       <label for="cfgJJHG">Hipogordura (HG)</label><input id="cfgJJHG">
+      <label for="cfgAcIdade">Idade mínima do paciente para o acompanhante ter refeição (adulto)</label><input id="cfgAcIdade" type="number" min="0" style="max-width:120px">
       <label for="cfgNoBeds">Números de leito que não existem (separados por vírgula)</label><input id="cfgNoBeds" placeholder="Ex.: 413, 513">
       <p class="hint">Assim eles não aparecem como "leito que não saiu no mapa".</p>
       <label for="cfgAuto">Texto do protocolo de autoextermínio</label><input id="cfgAuto">
@@ -342,6 +346,7 @@ details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
       <li><b>Laxativa, obstipante, antifermentativa</b>Contam na linha da dieta base, a não ser que algum item do prato precise sair.</li>
       <li><b>Acompanhante com bloqueio</b>Se coincidir com o prato, gera o leito com AC (ex.: 410AC).</li>
       <li><b>Pediatria</b>Todo leito vira prato especial. Menor de 2 anos (pela data de nascimento do mapa): proteína desfiada. Pastosa: pastosa. Branda/leve e geral: conforme os ajustes acima. Se o mapa pedir desfiada, moída, em tiras ou grelhada, vale o que está no mapa.</li>
+      <li><b>Acompanhantes</b>Recebem dieta geral. Têm direito: todas as crianças; pacientes com 60 anos ou mais (pela data de nascimento do mapa); oncológicos, intubados e gestantes (pelas palavras do mapa, como oncologia, quimioterapia, IOT, traqueostomia, gestante, puérpera); e todos os leitos de um andar marcado "todos com acompanhante". Conta também quando o paciente está em jejum ou sem dieta. O número sai automático e pode ser ajustado. Adulto: o acompanhante só vira prato especial se o bloqueio bater com o prato do dia ou se tiver alergia ou intolerância. Pediatria: qualquer bloqueio, intolerância ou alergia do acompanhante gera prato especial. Quem tem prato especial sai da contagem de acompanhantes.</li>
       <li><b>Dietas sem prato da cozinha</b>Líquida (fria, sem resíduos, preparo de colonoscopia), gastroplastia, cremosa, enteral: ficam fora da contagem e dos pratos especiais.</li>
       <li><b>Jejum e alergia a remédio</b>Jejum prescrito no horário da refeição sai da contagem; alergias a medicamento são ignoradas.</li>
       <li><b>Proteína bloqueada</b>Tenta a outra opção do dia; se também for bloqueada, usa a primeira proteína de reserva compatível e marca para conferir.</li>
@@ -415,7 +420,7 @@ const CAT = { // categorias de proteína / alérgenos
   peixe: /PEIXE|TILAPIA|SALMAO|MERLUZA|PESCADA|BACALHAU|\bATUM\b|SARDINHA|PESCADO|SAINT PETER|LINGUADO|ROBALO|TRUTA|\bCACAO\b/,
   suina: /PORCO|SUIN[OA]|\bLOMBO\b|PERNIL|BACON|LINGUICA|CALABRESA|PRESUNTO|\bCOPA\b|SALSICHA|PANCETA|BISTECA|COSTELINHA|EMBUTIDO|TOUCINHO|SALAME/,
   frango: /FRANGO|SOBRECOXA|\bCOXA\b|GALINHA|\bAVES?\b|CHESTER|\bPERU\b/,
-  bovina: /\bCARNES?\b|ALCATRA|PATINHO|MUSCULO|FRALDINHA|FALDINHA|\bACEM\b|COSTELA|BOLONHESA|MAMINHA|\bCUPIM\b|PICANHA|LAGARTO|COXAO|CONTRA ?FILE|MIGNON|ALMONDEGA|HAMBURGUER|\bBIFE\b|STROGONOFF DE CARNE|PALETA|\bVACA\b|GOULASH/,
+  bovina: /\bCARNES?\b|ALCATRA|PATINHO|MUSCULO|FRALDINHA|FALDINHA|\bACEM\b|COSTELA|BOLONHESA|MAMINHA|\bCUPIM\b|PICANHA|LAGARTO|COXAO|CONTRA ?FILE|MIGNON|ALMONDEGA|HAMBURGUER|\bBIFE\b|STROGONOFF DE CARNE|PALETA|\bVACA\b|GOULASH|PICADINHO|CARNE DE PANELA|ROSBIFE|RAGU DE CARNE|CARNE ASSADA|CARNE MOIDA|ISCAS DE CARNE|ESCONDIDINHO DE CARNE|FRALDINHA|BIFE|COZIDO DE CARNE/,
   ovo: /\bOVOS?\b|OMELETE|FRITADA|MAIONESE|SUFLE|EMPANAD|MILANESA|PARMEGIANA/,
   soja: /\bSOJA\b|TOFU|\bPTS\b|SHOYU/,
   lactose: /STROGONOFF|ESTROGONOFE|MOLHO BRANCO|BECHAMEL|QUEIJO|PARMESAO|MUSSARELA|MUCARELA|\bCREME\b|\bNATA\b|GRATINAD|LASANHA|CATUPIRY|REQUEIJAO|MANTEIGA|\bLEITE\b|\bPURES?\b|CREMOS[OA]|ALFREDO|PARMEGIANA|ESCONDIDINHO|SUFLE|IOGURTE|RICOTA/,
@@ -504,12 +509,12 @@ function parseDiet(raw) {
   if (/LIQUID|GASTROPLAST|BARIATR|COLONOSCOP|PREPARO (DE |PARA )?(EXAME|COLON)|SEM RESIDUO|\bCLAR[AO]S?\b|ENTERAL|PARENTERAL|\bSONDA\b/.test(t)) d.base = 'LIQUIDA';
   else if (/CREMOSA/.test(t)) d.base = 'CREMOSA';
   else if (/PASTOSA/.test(t)) d.base = 'PASTOSA';
-  else if (/BRANDA|\bLEVE\b/.test(t)) d.base = 'BRANDA';
-  else if (/GERAL|LIVRE|NORMAL/.test(t)) d.base = 'GERAL';
+  else if (/BRANDA|\bLEVES?\b/.test(t)) d.base = 'BRANDA';
+  else if (/GERA(L|IS)|LIVRE|NORMAL|\bCOMUM\b/.test(t)) d.base = 'GERAL';
   else if (/JEJUM|\bZERO\b|\bNPO\b|ENTERAL|SUSPENS/.test(t)) d.base = 'JEJUM';
   if (/\bDM\b|DIABET/.test(t)) d.mods.add('DM');
-  if (/\bHAS\b|HIPOSSOD/.test(t)) d.mods.add('HAS');
-  if (/\bHG\b|HIPOGORD|HIPOLIPID/.test(t)) d.mods.add('HG');
+  if (/\bHAS\b|HIPOSSOD|HIPO SOD|POBRE EM SODIO|BAIXO SODIO|BAIXO TEOR DE SODIO|SEM SAL\b|HIPERTENS/.test(t)) d.mods.add('HAS');
+  if (/\bHG\b|HIPOGORD|HIPO GORD|HIPOLIPID|POBRE EM GORDURA|BAIXO TEOR DE GORDURA|BAIXA EM GORDURA/.test(t)) d.mods.add('HG');
   if (/ANTIFERMENT|HIPOFERMENT/.test(t)) d.mods.add('ANTIFERM');
   if (/LAXATIV/.test(t)) d.mods.add('LAXATIVA');
   if (/OBSTIPANTE/.test(t)) d.mods.add('OBSTIPANTE');
@@ -670,6 +675,11 @@ function resolveRequest(parts, ctx) {
       else out.push(sopa ? (/^SOPA|^CALDO/.test(N(sopa)) ? sopa : 'SOPA DO DIA (' + sopa + ')') : 'SOPA DO DIA');
       continue;
     }
+    // termo genérico no meio da frase (ex.: "MACARRÃO BEM MACIO COM PROTEÍNA PASTOSA")
+    if (/PROTEINA/.test(t)) {
+      const ru = U(raw).replace(/PROTE[ÍI]NA( DO DIA)?( (PASTOS[OA]|DESFIAD[OA]|MO[ÍI]D[OA]|EM TIRAS|GRELHAD[OA]|ASSAD[OA]|EM CUBOS))?/, () => plate.parts.main ? protWithForm(plate.parts.main, plate.parts.chosenProt, form) : 'PROTEÍNA A DEFINIR');
+      out.push(ru); continue;
+    }
     // item escrito pelo nutricionista: vai como está; avisa se bater com bloqueio
     const tags = new Set([...scanCats(t), ...scanFoods(t), ...specificNames(t).map(x => 'nm:' + x[1])]);
     const bad = [...tags].filter(k => block.has(k) && !['lactose', 'gluten', 'pimenta'].includes(k));
@@ -692,6 +702,7 @@ const LINES = [
   { id: 'BHAS', nome: 'BRANDA/LEVE HAS', base: 'BRANDA', mods: ['HAS'] },
   { id: 'P', nome: 'PASTOSA', base: 'PASTOSA', mods: [] },
   { id: 'GHG', nome: 'GERAL HG', base: 'GERAL', mods: ['HG'] },
+  { id: 'AC', nome: 'ACOMPANHANTES', base: 'GERAL', mods: [], opt: 1 },   // acompanhantes recebem dieta geral
 ];
 const PLATE_MODS = ['DM', 'HAS', 'HG'];
 function lineFor(d) {
@@ -826,7 +837,10 @@ function buildPlate(menu, cfg, diet, restr, forceLine) {
     if (['sodio', 'acucar', 'gordura'].some(k => block.has(k) && CAT[k].test(N(name)))) return false;
     return true;
   };
+  const STARCHY_RX = /PURE|ARROZ|MACARRAO|MASSA|CUSCUZ|COUSCOUS|FAROFA|POLENTA|NHOQUE|MANDIOCA|BATATA|MANDIOQUINHA|INHAME|PAO|TORTA|RISOTO|FEIJAO|LENTILHA|GRAO DE BICO|MILHO/;
+  const vegSide = a => !!a && !STARCHY_RX.test(N(a)) && scanFoods(N(a)).length > 0;
   const wantCarb = !(isDM) && !(base === 'PASTOSA' && chosenBase && chosenBase.pratoUnico);
+  const dmVeg = isDM && base !== 'PASTOSA' && chosenBase && vegSide(chosenBase.acomp) && !scanFoods(N(chosenBase.acomp)).some(k => block.has(k) || block.has('af:' + k));
   if (wantCarb) {
     let cand = [];
     if (base === 'PASTOSA') {
@@ -851,7 +865,8 @@ function buildPlate(menu, cfg, diet, restr, forceLine) {
       const o = [A, B].find(o => N(o.acomp) === N(acompText));
       if (!(o && (menu.op1.semLactose && o === A || menu.op2.semLactose && o === B))) { acompText += ' SEM LACTOSE'; changes.push('Purê sem lactose'); }
     }
-  } else if (src.acomp) changes.push('DM: sem ' + U(src.acomp));
+  } else if (dmVeg) acompText = U(src.acomp);   // ex.: couve refogada continua para o diabético
+  else if (src.acomp) changes.push('DM: sem ' + U(src.acomp));
 
   // 4) legumes
   let legText = '';
@@ -876,6 +891,7 @@ function buildPlate(menu, cfg, diet, restr, forceLine) {
   const suf = [];
   if (isDM && cfg.dmSufixo) suf.push(cfg.dmSufixo);
   if (semMolho && isHG) suf.push('SEM MOLHO');
+  if (mods.has('FRIA')) suf.push('SERVIR FRIA');
   if (protNote.length && !isHG && !block.has('molho')) suf.push(...protNote);
 
   // alergias que não dá para conferir só pelo nome do prato
@@ -930,7 +946,10 @@ function evaluate(b, menu, cfg) {
   if (!b.dieta || !String(b.dieta).trim() || b.semDieta) return { kind: 'other', key: 'SEM DIETA PRESCRITA', note: obs };
   if (!d.base && conds.length) d.base = 'GERAL';
   if (!d.base) return { kind: 'other', key: d.raw || '(sem dieta)' };
-  if (['LIQUIDA', 'CREMOSA', 'JEJUM'].includes(d.base) || d.mods.has('FRIA')) return { kind: 'other', key: d.raw };
+  if (['LIQUIDA', 'CREMOSA', 'JEJUM'].includes(d.base)) return { kind: 'other', key: d.raw };
+  // branda/leve já é praticamente HG: "BRANDA HG" conta na linha da branda, sem prato especial
+  let brandaHG = false;
+  if (d.base === 'BRANDA' && d.mods.has('HG')) { d.mods.delete('HG'); brandaHG = true; }
   const line = lineSoft(d);
   const p = buildPlate(menu, cfg, d, r);
   const why = [];
@@ -949,6 +968,9 @@ function evaluate(b, menu, cfg) {
   if (r.autoext) why.push('protocolo de autoextermínio');
   if (d.mods.has('VEGETARIANA') || d.mods.has('VEGANA') || r.vegetariano || r.vegano) why.push('vegetariano');
   if (b.forceSpecial) why.push('marcado manualmente');
+  if (b.isCompanion && (r.alergia || r.block.size)) { if (r.alergia) why.push('acompanhante com alergia/intolerância'); }
+  // pediatria: acompanhante com qualquer bloqueio, intolerância ou alergia sempre tem prato especial
+  if (b.pedCompanion && (r.block.size || r.alergia || r.vegetariano || r.vegano || r.requests.length || r.prep.length)) why.push('acompanhante da pediatria com bloqueio');
   if (cfg.prefGeraEspecial && pref) why.push('preferência de preparo');
   const companion = r.acomp.length ? r.acomp : null;
   if (!why.length) {
@@ -959,27 +981,54 @@ function evaluate(b, menu, cfg) {
   if (r.autoext && !/DESCARTAV/.test(N(obs))) tail = tail + ' - ' + (cfg.autoextTexto || 'ENVIAR APENAS ITENS DESCARTÁVEIS E COLHERES DE INOX');
   const pref2 = reqSrc ? pref.split(' / ').filter(x => N(x) !== N(reqSrc)).join(' / ') : pref;
   if (pref2) tail += (tail ? ' - ' : '') + (/^PREF/.test(N(pref2)) ? '' : 'PREF.: ') + pref2;
-  return { kind: 'special', companion, sp: { leito: String(b.leito).trim(), andar: b.andar || '', dieta: semDieta ? 'DIETA (NÃO INFORMADA NO MAPA)' : [dietLabel(d), ...conds.map(c => c.nome).filter(n => { const L = N(dietLabel(d)), M = N(n); return !(L.includes(M) || (/FERMENT/.test(M) && /FERMENT/.test(L))); })].join(' '), prato: p.txt + (p.suf.length ? ' - ' + p.suf.join(' / ') : ''), obs: tail, changes: p.changes, review: p.review || possible.length > 0 || semDieta, reason: why.join('; '), block: p.block.map(labelOf), hidden: possible.map(labelOf), line } };
+  return { kind: 'special', companion, sp: { leito: String(b.leito).trim(), andar: b.andar || '', dieta: semDieta ? 'DIETA (NÃO INFORMADA NO MAPA)' : [dietLabel(d) + (brandaHG ? ' HG' : ''), ...conds.map(c => c.nome).filter(n => { const L = N(dietLabel(d)), M = N(n); return !(L.includes(M) || (/FERMENT/.test(M) && /FERMENT/.test(L))); })].join(' '), prato: p.txt + (p.suf.length ? ' - ' + p.suf.join(' / ') : ''), obs: tail, changes: p.changes, review: p.review || possible.length > 0 || semDieta, reason: why.join('; '), block: p.block.map(labelOf), hidden: possible.map(labelOf), line } };
 }
+// Acompanhante tem direito à refeição: paciente com 60 anos ou mais (adulto) ou criança (pediatria)
+// Quem tem direito a refeição de acompanhante: criança (pediatria), 60 anos ou mais, oncológico, intubado, gestante
+const AC_RULES = [
+  ['oncológico', /ONCOL|QUIMIOTERAP|RADIOTERAP|NEOPLAS|CANCER|LINFOMA|LEUCEMIA|METASTA/],
+  ['intubado', /INTUBAD|ENTUBAD|\bIOT\b|TRAQUEOSTOM|\bTQT\b|VENTILACAO MECANICA/],
+  ['gestante', /GESTANTE|GRAVIDA|GESTACAO|PUERPER|OBSTETR|MATERNIDADE/],
+];
+function companionReason(b, cfg) {
+  if (b.isPed) return 'criança';
+  if (b.idadeMeses != null && b.idadeMeses >= 12 * (cfg.acompIdade || 60)) return (cfg.acompIdade || 60) + ' anos ou mais';
+  if (b.allAcomp) return 'andar com acompanhante';
+  const t = N([b.dieta, b.obs, b.pref, b.copeira, b.andar].filter(Boolean).join(' / '));
+  for (const [nome, rx] of AC_RULES) if (rx.test(t)) return nome;
+  return '';
+}
+function companionEligible(b, cfg) { return !!companionReason(b, cfg); }
 function classify(beds, menu, cfg) {
   const counts = Object.fromEntries(LINES.map(l => [l.id, 0]));
   const others = {}, specials = [], quiet = [];
   const add = (k) => others[k] = (others[k] || 0) + 1;
+  let eligible = 0, acSpecial = 0; const reasons = {};
   for (const b of beds) {
+    // o acompanhante come mesmo com o paciente em jejum, sem dieta ou em dieta líquida
+    const why = companionReason(b, cfg), elig = !!why;
+    if (elig) { eligible++; reasons[why] = (reasons[why] || 0) + 1; }
     const e = evaluate(b, menu, cfg);
     if (e.kind === 'other') { add(e.key); if (e.note) quiet.push({ leito: b.leito, andar: b.andar || '', dieta: e.key, obs: e.note }); }
     else if (e.kind === 'count') { counts[e.line]++; if (e.note) quiet.push({ leito: String(b.leito), andar: b.andar || '', dieta: LINES.find(l => l.id === e.line).nome, obs: e.note }); }
     else specials.push(e.sp);
     if (e.companion) {
       const obsAc = e.companion.map(x => x.replace(/ACOMPANHANTE|\bACOMP\b|\bAC\b/g, '').trim()).join(' / ');
-      const eAc = evaluate({ leito: String(b.leito) + 'AC', dieta: 'DIETA GERAL', obs: obsAc, implicit: true, andar: b.andar }, menu, cfg);
-      if (eAc.kind === 'special') { eAc.sp.obs = 'ACOMPANHANTE ' + eAc.sp.obs; specials.push(eAc.sp); }
+      const eAc = evaluate({ leito: String(b.leito) + 'AC', dieta: 'DIETA GERAL', obs: obsAc, implicit: true, andar: b.andar, isCompanion: true }, menu, cfg);
+      if (eAc.kind === 'special') {
+        eAc.sp.obs = 'ACOMPANHANTE ' + eAc.sp.obs; eAc.sp.dieta = 'ACOMPANHANTE - DIETA GERAL';
+        if (!elig) { eAc.sp.review = true; eAc.sp.changes.unshift('Paciente sem direito identificado (menos de ' + (cfg.acompIdade || 60) + ' anos, não oncológico, não intubado, não gestante): confirmar se o acompanhante tem refeição'); }
+        else acSpecial++;
+        specials.push(eAc.sp);
+      }
       else quiet.push({ leito: String(b.leito) + 'AC', andar: b.andar || '', dieta: 'ACOMPANHANTE', obs: 'ACOMPANHANTE ' + obsAc });
     }
   }
+  // acompanhantes com prato especial não entram na contagem de cima
+  counts.AC = Math.max(0, eligible - acSpecial);
   const byBed = (a, b) => String(a.leito).localeCompare(String(b.leito), 'pt', { numeric: true });
   specials.sort(byBed); quiet.sort(byBed);
-  return { counts, others, specials, quiet };
+  return { counts, others, specials, quiet, acomp: { eligible, special: acSpecial, reasons } };
 }
 
 // ---------- Pediatria: todo leito sai como prato especial ----------
@@ -1021,7 +1070,7 @@ function buildPed(bed, menu, cfg) {
   if (/APLV/.test(N(obs))) d.mods.add('APLV');
   ['ANTIFERM', 'LAXATIVA', 'OBSTIPANTE'].forEach(m => parseDiet(obs).mods.has(m) && d.mods.add(m));
   const label = bed.dieta ? dietLabel(d) : 'DIETA (NÃO INFORMADA NO MAPA)';
-  if (['LIQUIDA', 'CREMOSA', 'JEJUM'].includes(d.base) || d.mods.has('FRIA')) return { kind: 'other', key: U(bed.dieta) };
+  if (['LIQUIDA', 'CREMOSA', 'JEJUM'].includes(d.base)) return { kind: 'other', key: U(bed.dieta) };
   if (d.base === 'OUTRA')
     return { kind: 'special', sp: { leito: bed.leito, idadeMeses: idade, dieta: label, prato: '', obs: notes, plate: U(bed.dieta || label), bloq: obs, prefTxt: [pref, cop].filter(Boolean).join(' - '), block: [...r.block].map(labelOf), text: U(bed.dieta || label) + (notes ? ' - ' + notes : ''), review: true, changes: ['Dieta sem prato: conferir'], reason: 'dieta ' + (bed.dieta || 'não informada') } };
   // "CARNE OU FRANGO": a primeira é a padrão, a segunda é a troca
@@ -1064,7 +1113,7 @@ function buildCompanion(leito, acompTxt, menu, cfg) {
   return { leito: String(leito) + 'AC', idadeMeses: null, dieta: 'DIETA GERAL', prato: p.txt, plate: 'DIETA GERAL: ' + p.txt + (p.suf.length ? ' - ' + p.suf.join(' / ') : ''), bloq, prefTxt: '', block: p.block.map(labelOf), changes: p.changes, review: p.review || HIDDEN.some(k => p.block.includes(k)), hidden: HIDDEN.filter(k => p.block.includes(k)).map(labelOf), acomp: true };
 }
 
-const ENGINE = { requestText, resolveRequest, CONDITIONS_DEFAULT, matchConditions, buildCompanion, buildPed, evaluate, HIDDEN, N, U, FOODS, FOOD_LABEL, CAT, CAT_LABEL, LINES, ANTIFERM_DEFAULT, scanFoods, scanCats, analyzeOption, parseDiet, parseRestr, buildPlate, lineText, classify, dietLabel, labelOf, joinE };
+const ENGINE = { companionReason, AC_RULES, companionEligible, requestText, resolveRequest, CONDITIONS_DEFAULT, matchConditions, buildCompanion, buildPed, evaluate, HIDDEN, N, U, FOODS, FOOD_LABEL, CAT, CAT_LABEL, LINES, ANTIFERM_DEFAULT, scanFoods, scanCats, analyzeOption, parseDiet, parseRestr, buildPlate, lineText, classify, dietLabel, labelOf, joinE };
 if (typeof module !== 'undefined') module.exports = ENGINE;
 
 </script>
@@ -1200,6 +1249,7 @@ const DEF_CFG = {
   legExpand: { 'SELETA DE LEGUMES': 'batata, cenoura, ervilha, vagem' },
   autoextTexto: 'ENVIAR APENAS ITENS DESCARTÁVEIS E COLHERES DE INOX',
   prefGeraEspecial: false,
+  acompIdade: 60,
   sopaDM: 'SOPA DE ABOBRINHA, CHUCHU, CENOURA E BERINJELA',
   conditions: E.CONDITIONS_DEFAULT.map(c => ({ ...c })),
   // Marmitas de término de jejum. [PROTEÍNA] vira CARNE/FRANGO na forma certa; [LEGUMES] e [SOPA] vêm do cardápio
@@ -1346,7 +1396,9 @@ function renderMenuSide() {
   renderTags();
   $('waMsg').textContent = waText();
   const has = S.menu.op1.prot || S.menu.op2.prot;
-  $('stdLines').innerHTML = has ? E.LINES.map(l => `<li><b>${esc(l.nome)}</b>${esc(stdLine(l.id))}</li>`).join('') : '<li>Preencha as opções 1 e 2.</li>';
+  // cada dieta pode ser editada à mão (ex.: HG quando a preparação do dia não é magra)
+  if (!$('stdLines').contains(document.activeElement))
+    $('stdLines').innerHTML = has ? E.LINES.map(l => { const ed = !!(S.menu.lineOvr || {})[l.id]; return `<li><b>${esc(l.nome)}${ed ? ' <span class="tag">editado</span>' : ''}</b><textarea class="lt" data-lt="${l.id}" rows="2" aria-label="Prato ${esc(l.nome)}">${esc(stdLine(l.id))}</textarea>${ed ? `<button class="chip" data-ltreset="${l.id}">Voltar ao automático</button>` : ''}</li>`; }).join('') : '<li>Preencha as opções 1 e 2.</li>';
 }
 
 // ---------- leitura do mapa ----------
@@ -1427,7 +1479,7 @@ function colPicker(target, data, onApply) {
 const DRUG_RX = /IBUPROF|DIPIRON|NOVALGIN|PARACETAMOL|AMOXI|PENICIL|CEFALEX|CEFTRI|SULFA|\bAAS\b|ASPIRIN|TRAMA|MORFIN|CODEIN|DICLOFEN|CETOPROF|NIMESUL|BUPROPI|CONTRASTE|LATEX|ESPARADRAP|MICROPORE|ANTIBIOT|ANTI-?INFLAM|ANALGES|VANCOMIC|CLINDAMI|AZITROMI|CIPROFLO|METRONID|HEPARIN|INSULIN|DIPIR|ONDANSET|METOCLOP|PREDNIS|CORTICO|\d+ ?MG\b|\bCAPS?\b|\bCOMP\b|MEDICAMENT|ADESIV|CLOREXID|POVIDINE|IODOPOVID/;
 const isFood = t => !DRUG_RX.test(E.N(t));
 function buildBeds() {
-  const fromPdf = S.floors.flatMap(f => f.beds.map(b => MAPA.toBed(b, ['almoco', 'jantar'].includes(f.servico) ? f.servico : S.meal, S.date, f.andar, isFood)));
+  const fromPdf = S.floors.flatMap(f => f.beds.map(b => ({ allAcomp: !!f.allAcomp, ...MAPA.toBed(b, ['almoco', 'jantar'].includes(f.servico) ? f.servico : S.meal, S.date, f.andar, isFood) })));
   S.beds = [...fromPdf, ...S.extraBeds].map(b => ({ ...b, forceSpecial: !!S.force[b.leito] }));
 }
 function recalc() {
@@ -1478,7 +1530,7 @@ function renderResults() {
   const oth = Object.values(S.res.others).reduce((a, b) => a + b, 0);
   $('bigNums').innerHTML = `<div><b>${std}</b>pratos padrão</div><div><b>${sp.length}</b>pratos especiais</div><div><b>${std + sp.length}</b>total de pratos</div><div><b>${oth}</b>outras dietas</div>`;
   if (!$('countList').contains(document.activeElement))
-    $('countList').innerHTML = E.LINES.map(l => `<div><b>${esc(l.nome)}</b><textarea class="lt" data-lt="${l.id}" rows="2" aria-label="Prato ${esc(l.nome)}">${esc(stdLine(l.id))}</textarea>${(S.menu.lineOvr || {})[l.id] ? `<button class="chip" data-ltreset="${l.id}">Voltar ao automático</button>` : ''}</div><div><input type="number" min="0" inputmode="numeric" data-cnt="${l.id}" value="${countOf(l.id)}" aria-label="${esc(l.nome)}"></div>`).join('');
+    $('countList').innerHTML = E.LINES.map(l => `<div><b>${esc(l.nome)}</b>${l.id === 'AC' ? `<span class="hint" style="display:block;margin:2px 0 0">Recebem dieta geral. Automático: ${S.res.acomp.eligible} com direito (${Object.entries(S.res.acomp.reasons).map(([k, v]) => k + ': ' + v).join(', ') || 'nenhum identificado'}), menos ${S.res.acomp.special} com prato especial. Ajuste se nem todos tiverem acompanhante.</span>` : ''}<textarea class="lt" data-lt="${l.id}" rows="2" aria-label="Prato ${esc(l.nome)}">${esc(stdLine(l.id))}</textarea>${(S.menu.lineOvr || {})[l.id] ? `<button class="chip" data-ltreset="${l.id}">Voltar ao automático</button>` : ''}</div><div><input type="number" min="0" inputmode="numeric" data-cnt="${l.id}" value="${countOf(l.id)}" aria-label="${esc(l.nome)}"></div>`).join('');
   $('otherList').innerHTML = oth ? `<p class="hint"><b>Fora do prato:</b> ${Object.entries(S.res.others).map(([k, v]) => esc(k) + ' ' + v).join(' · ')}</p>` : '';
   $('sumMsg').textContent = summaryText(sp, std);
   if (!$('spList').contains(document.activeElement)) $('spList').innerHTML = sp.map(spCard).join('') || '<p class="hint">Nenhum prato especial.</p>';
@@ -1511,7 +1563,13 @@ function spListText(sp) { return [`PRATOS ESPECIAIS – ${MEAL[S.meal]} ${brShor
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.cnt) { S.ovrCount[t.dataset.cnt] = t.value === '' ? 0 : +t.value; renderResults(); }
-  else if (t.dataset.lt) { S.menu.lineOvr = S.menu.lineOvr || {}; S.menu.lineOvr[t.dataset.lt] = t.value; queueSave(); }
+  else if (t.dataset.lt) {
+    S.menu.lineOvr = S.menu.lineOvr || {}; S.menu.lineOvr[t.dataset.lt] = t.value; S.dirty = menuKey(); queueSave();
+    // mantém as duas telas (Cardápio e Contagem) iguais
+    document.querySelectorAll(`[data-lt="${t.dataset.lt}"]`).forEach(x => { if (x !== t) x.value = t.value; });
+    const li = t.closest('li'); if (li && !li.querySelector('[data-ltreset]')) { li.querySelector('b').insertAdjacentHTML('beforeend', ' <span class="tag">editado</span>'); t.insertAdjacentHTML('afterend', `<button class="chip" data-ltreset="${t.dataset.lt}">Voltar ao automático</button>`); }
+    if (S.res) $('sumMsg').textContent = summaryText(finalSpecials(), E.LINES.reduce((a, l) => a + (+countOf(l.id) || 0), 0));
+  }
   else if (t.dataset.sp) {
     const k = t.dataset.sp; if (k.startsWith('m') && !k.includes('|')) S.manual[+k.slice(1)].text = t.value; else S.ovrSp[k] = t.value;
     $('sumMsg').textContent = summaryText(finalSpecials(), E.LINES.reduce((a, l) => a + (+countOf(l.id) || 0), 0));
@@ -1540,7 +1598,7 @@ $('mapFile').onchange = async e => {
         const isPed = /PEDIAT|INFANTIL/i.test(E.N(name));
         const list = isPed ? S.ped : S;
         list.floors = list.floors.filter(x => x.andar !== name);
-        list.floors.push({ andar: name, servico: r.servico, referencia: r.referencia, beds: r.beds, file: f.name });
+        list.floors.push({ andar: name, servico: r.servico, referencia: r.referencia, beds: r.beds, file: f.name, allAcomp: /ONCOL|OBSTET|MATERN|GESTA/.test(E.N(name)) });
         if (isPed) { $('pedSp').innerHTML = ''; pedRecalc(); }
         $('floorMsg').textContent = '';
       } else colPicker($('mapCols'), await fileToRows(f), setBeds);
@@ -1564,12 +1622,14 @@ function renderFloors() {
     const warn = [];
     if (f.servico && f.servico !== S.meal) warn.push('este mapa é do ' + (f.servico === 'almoco' ? 'almoço' : f.servico) + ', e a tela está no ' + (S.meal === 'almoco' ? 'almoço' : 'jantar'));
     if (f.referencia && f.referencia !== `${d}/${m}/${y}`) warn.push('referência ' + f.referencia);
-    return `<div class="floor"><div><b>${esc(f.andar)}</b><br><span class="hint">${f.beds.length} leitos${warn.length ? ' · <span class="tag w">' + esc(warn.join(' · ')) + '</span>' : ''}</span></div><button data-rmfloor="${i}">Remover</button></div>`;
+    return `<div class="floor"><div><b>${esc(f.andar)}</b><br><span class="hint">${f.beds.length} leitos${warn.length ? ' · <span class="tag w">' + esc(warn.join(' · ')) + '</span>' : ''}</span>
+      <label class="ck" style="font-size:14px;margin-top:4px"><input type="checkbox" data-allac="${i}"${f.allAcomp ? ' checked' : ''}> Todos os leitos com acompanhante (ex.: oncologia)</label></div><button data-rmfloor="${i}">Remover</button></div>`;
   }).join('');
 }
+document.addEventListener('change', e => { const c = e.target.closest('[data-allac]'); if (c) { S.floors[+c.dataset.allac].allAcomp = c.checked; S.ovrCount.AC = undefined; delete S.ovrCount.AC; $('countList').innerHTML = ''; recalc(); } });
 document.addEventListener('click', e => {
   const r = e.target.closest('[data-rmfloor]'); if (r) { S.floors.splice(+r.dataset.rmfloor, 1); S.ovrCount = {}; $('countList').innerHTML = ''; $('spList').innerHTML = ''; recalc(); return; }
-  const lr = e.target.closest('[data-ltreset]'); if (lr) { delete (S.menu.lineOvr || {})[lr.dataset.ltreset]; queueSave(); $('countList').innerHTML = ''; renderResults(); renderMenuSide(); return; }
+  const lr = e.target.closest('[data-ltreset]'); if (lr) { delete (S.menu.lineOvr || {})[lr.dataset.ltreset]; queueSave(); $('countList').innerHTML = ''; $('stdLines').innerHTML = ''; if (S.res) renderResults(); renderMenuSide(); renderJJ(); return; }
   const f = e.target.closest('[data-force]'); if (f) { S.force[f.dataset.force] = 1; $('spList').innerHTML = ''; recalc(); }
 });
 $('mapPasteGo').onclick = () => colPicker($('mapCols'), textToRows($('mapPaste').value), setBeds);
@@ -1749,7 +1809,7 @@ function pedRecalc() {
   if (!beds.length) { $('pedRes').style.display = 'none'; return; }
   $('pedRes').style.display = '';
   const m = { ...engMenu(), pedProt: S.menu.pedProt, pedAcomp: S.menu.pedAcomp, pedLeg: S.menu.pedLeg };
-  const cnt = {}, sp = [], other = {};
+  const cnt = {}, sp = [], other = {}; let acSp = 0;
   for (const b of beds) {
     const e = E.buildPed(b, m, engCfg());
     if (e.kind === 'other') { other[e.key] = (other[e.key] || 0) + 1; continue; }
@@ -1758,15 +1818,23 @@ function pedRecalc() {
     cnt[e.sp.dieta] = (cnt[e.sp.dieta] || 0) + 1;
     sp.push({ ...e.sp, k, plate: S.ped.ovrSp[k] ?? e.sp.plate, bloq: S.ped.ovrBl[k] ?? [e.sp.bloq, e.sp.prefTxt].filter(Boolean).join(' - ') });
     if (e.companion) {
-      const c = E.buildCompanion(b.leito, e.companion, engMenu(), engCfg()), kc = c.leito + '|AC';
-      if (!S.ped.del[kc]) sp.push({ ...c, k: kc, plate: S.ped.ovrSp[kc] ?? c.plate, bloq: S.ped.ovrBl[kc] ?? c.bloq });
+      // acompanhante só vira prato especial se o bloqueio bater com o prato ou se houver alergia/intolerância
+      const obsAc = e.companion.replace(/ACOMPANHANTE|\bACOMP\b|\bAC\b/g, '').replace(/^\W+/, '').trim();
+      const ea = E.evaluate({ leito: b.leito + 'AC', dieta: 'DIETA GERAL', obs: obsAc, implicit: true, isCompanion: true, pedCompanion: true }, engMenu(), engCfg());
+      const kc = b.leito + 'AC|AC';
+      if (ea.kind === 'special' && !S.ped.del[kc]) { acSp++; sp.push({ ...ea.sp, leito: b.leito + 'AC', idadeMeses: null, k: kc, plate: S.ped.ovrSp[kc] ?? `ACOMPANHANTE - DIETA GERAL: ${ea.sp.prato}`, bloq: S.ped.ovrBl[kc] ?? ('ACOMPANHANTE: ' + obsAc) }); }
     }
   }
   sp.sort((a, b) => String(a.leito).localeCompare(String(b.leito), 'pt', { numeric: true }));
   S.ped.sp = sp;
-  S.ped.other = other; $('pedFora')?.remove();
+  S.ped.other = other;
+  // todas as crianças têm direito a acompanhante (dieta geral); os que têm prato especial ficam à parte
+  const acAuto = Math.max(0, beds.length - acSp);
+  S.ped.acomp = S.ped.acompOvr ?? acAuto; S.ped.acompAuto = acAuto; $('pedFora')?.remove();
   const oth = other.JEJUM || 0, ex = pedExtra();
-  $('pedBig').innerHTML = `<div><b>${sp.length + ex.qtd}</b>pedidos</div><div><b>${sp.length}</b>leitos</div><div><b>${ex.qtd}</b>extras</div>${oth ? `<div><b>${oth}</b>em jejum</div>` : ''}`;
+  $('pedBig').innerHTML = `<div><b>${sp.length + ex.qtd}</b>pedidos</div><div><b>${sp.length}</b>leitos</div><div><b>${ex.qtd}</b>extras</div><div><b>${S.ped.acomp}</b>acompanhantes</div>${oth ? `<div><b>${oth}</b>em jejum</div>` : ''}`;
+  if (document.activeElement !== $('pedAcompQtd')) $('pedAcompQtd').value = S.ped.acomp;
+  $('pedAcompHint').textContent = `Automático: ${acAuto} (uma por criança, menos acompanhantes com prato especial). Recebem dieta geral: ${stdLine('AC')}`;
   const fora = Object.entries(other).filter(([k]) => k !== 'JEJUM' && k !== 'SEM DIETA PRESCRITA');
   if (fora.length) $('pedBig').insertAdjacentHTML('afterend', `<p class="hint" id="pedFora">Fora dos pedidos (sem prato): ${fora.map(([k, v]) => esc(k) + ' ' + v).join(' · ')}</p>`);
   $('pedMsg').textContent = pedSummary();
@@ -1775,6 +1843,7 @@ function pedRecalc() {
     <div class="bl"><b>BLOQUEIOS E ALERGIAS</b>${x.bloq ? `<textarea data-pbl="${esc(x.k)}" aria-label="Bloqueios do leito ${esc(x.leito)}">${esc(x.bloq)}</textarea>` : '<span class="none">Nenhum bloqueio no mapa</span>'}${(x.block || []).length ? `<div class="chips">${x.block.map(t => `<span class="tag">sem ${esc(t)}</span>`).join('')}</div>` : ''}</div>
     ${x.changes.length ? `<ul>${x.changes.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}${x.hidden && x.hidden.length ? `<p class="hint">Confirmar no preparo: ${esc(x.hidden.join(', '))}</p>` : ''}</div>`).join('');
 }
+$('pedAcompQtd').addEventListener('input', e => { S.ped.acompOvr = e.target.value === '' ? null : +e.target.value; pedRecalc(); });
 $('pedSp').addEventListener('input', e => {
   const t = e.target, k = t.dataset.psp || t.dataset.pbl; if (!k) return;
   const x = (S.ped.sp || []).find(y => y.k === k);
@@ -1798,7 +1867,7 @@ const pedRow = x => [x.plate, x.bloq, x.idadeMeses != null ? idadeTxt(x.idadeMes
 const pedLineText = x => `${x.leito} – ${pedRow(x)}`;
 function pedSummary() {
   const sp = S.ped.sp || [], ex = pedExtra(), oth = (S.ped.other || {}).JEJUM || 0;
-  return [`CONTAGEM PEDIATRIA - ${MEAL[S.meal]} - ${br(S.date)}`, '', `EXTRA INFANTIL: ${ex.txt || '0'}`, `PEDIDOS ESPECIAIS: ${sp.length}`, `TOTAL DE PEDIDOS: ${sp.length + ex.qtd}`, ...(oth ? [`EM JEJUM: ${oth}`] : [])].join('\n');
+  return [`CONTAGEM PEDIATRIA - ${MEAL[S.meal]} - ${br(S.date)}`, '', `EXTRA INFANTIL: ${ex.txt || '0'}`, `ACOMPANHANTES (DIETA GERAL): ${S.ped.acomp || 0}`, `PEDIDOS ESPECIAIS: ${sp.length}`, `TOTAL DE PEDIDOS: ${sp.length + ex.qtd}`, ...(oth ? [`EM JEJUM: ${oth}`] : [])].join('\n');
 }
 document.addEventListener('click', e => {
   const r = e.target.closest('[data-rmped]'); if (r) { S.ped.floors.splice(+r.dataset.rmped, 1); $('pedSp').innerHTML = ''; pedRecalc(); return; }
@@ -1852,8 +1921,9 @@ $('pedXlsx').onclick = async () => {
     const sp = S.ped.sp || [], ex = pedExtra();
     put(r0 + 1, 1, `CONTAGEM PEDIATRIA - ${MEAL[S.meal]} - ${br(S.date)}`, ST.title);
     put(r0 + 2, 1, 'EXTRA INFANTIL', ST.exA); put(r0 + 2, 2, ex.txt || '—', ST.exB);
-    put(r0 + 3, 2, 'Pedidos Especiais', ST.head);
-    let r = r0 + 4, cut = 0;
+    put(r0 + 3, 1, 'ACOMPANHANTES', ST.exA); put(r0 + 3, 2, `${S.ped.acomp || 0} ACOMPANHANTES - DIETA GERAL: ${stdLine('AC')}`, ST.exB);
+    put(r0 + 4, 2, 'Pedidos Especiais', ST.head);
+    let r = r0 + 5, cut = 0;
     for (const x of sp) {
       if (r >= r0 + 33) { cut++; continue; }
       put(r, 1, /^\d+$/.test(x.leito) ? +x.leito : x.leito, ST.a); put(r, 2, richCell([{ t: x.plate + (x.bloq || x.idadeMeses != null ? ' - ' : '') }, { t: x.bloq, red: true }, { t: x.idadeMeses != null ? (x.bloq ? ' - ' : '') + idadeTxt(x.idadeMeses) : '' }], ST.b), ST.b);
@@ -1875,7 +1945,7 @@ function fillCfgForm() {
   $('cfgPurePast').value = c.purePastosa; $('cfgDm').value = c.dmSufixo; $('cfgBrMolho').checked = c.brandaSemMolho; $('cfgPastLeg').checked = c.pastosaLegumes; $('cfgPref').checked = !!c.prefGeraEspecial;
   $('cfgAf').value = c.antiferm.map(k => E.FOOD_LABEL[k] || k).join(', ');
   $('cfgSeleta').value = Object.entries(c.legExpand).map(([k, v]) => `${k} = ${v}`).join('\n');
-  $('cfgAuto').value = c.autoextTexto; $('cfgSopaDM').value = c.sopaDM || DEF_CFG.sopaDM; $('cfgCond').value = (c.conditions || DEF_CFG.conditions).map(x => `${x.nome} | ${x.palavras} | ${x.sai}`).join('\n'); $('cfgNoBeds').value = c.noBeds || ''; const jt = { ...DEF_CFG.jjTpl, ...(c.jjTpl || {}) }; ['G', 'B', 'BDM', 'DM', 'PF', 'HG'].forEach(k => $('cfgJJ' + k).value = jt[k]); $('cfgPedG').value = c.pedGeral || 'TIRAS'; $('cfgPedB').value = c.pedBranda || 'DESFIADA';
+  $('cfgAuto').value = c.autoextTexto; $('cfgAcIdade').value = c.acompIdade || 60; $('cfgSopaDM').value = c.sopaDM || DEF_CFG.sopaDM; $('cfgCond').value = (c.conditions || DEF_CFG.conditions).map(x => `${x.nome} | ${x.palavras} | ${x.sai}`).join('\n'); $('cfgNoBeds').value = c.noBeds || ''; const jt = { ...DEF_CFG.jjTpl, ...(c.jjTpl || {}) }; ['G', 'B', 'BDM', 'DM', 'PF', 'HG'].forEach(k => $('cfgJJ' + k).value = jt[k]); $('cfgPedG').value = c.pedGeral || 'TIRAS'; $('cfgPedB').value = c.pedBranda || 'DESFIADA';
 }
 $('cfgSave').onclick = async () => {
   const c = S.cfg;
@@ -1883,7 +1953,7 @@ $('cfgSave').onclick = async () => {
   c.purePastosa = E.U($('cfgPurePast').value); c.dmSufixo = E.U($('cfgDm').value); c.brandaSemMolho = $('cfgBrMolho').checked; c.pastosaLegumes = $('cfgPastLeg').checked; c.prefGeraEspecial = $('cfgPref').checked;
   c.antiferm = E.scanFoods(E.N($('cfgAf').value));
   c.legExpand = Object.fromEntries(lines($('cfgSeleta').value).map(l => l.split('=')).filter(p => p.length === 2).map(([k, v]) => [E.U(k), v.trim()]));
-  c.autoextTexto = E.U($('cfgAuto').value); c.sopaDM = E.U($('cfgSopaDM').value) || DEF_CFG.sopaDM;
+  c.autoextTexto = E.U($('cfgAuto').value); c.acompIdade = +$('cfgAcIdade').value || 60; c.sopaDM = E.U($('cfgSopaDM').value) || DEF_CFG.sopaDM;
   c.conditions = lines($('cfgCond').value).map(l => l.split('|').map(x => x.trim())).filter(p => p.length >= 3 && p[0] && p[1]).map(([nome, palavras, sai]) => ({ nome: E.U(nome), palavras, sai })); c.noBeds = $('cfgNoBeds').value.trim(); c.jjTpl = Object.fromEntries(['G', 'B', 'BDM', 'DM', 'PF', 'HG'].map(k => [k, E.U($('cfgJJ' + k).value) || DEF_CFG.jjTpl[k]])); c.pedGeral = $('cfgPedG').value; c.pedBranda = $('cfgPedB').value;
   $('cfgState').textContent = 'Salvando…';
   try { await writeDoc('config/main', JSON.parse(JSON.stringify(c))); $('cfgState').textContent = 'Salvo.'; } catch (e) { $('cfgState').textContent = 'Não salvou: ' + (e.message || e.code); }
