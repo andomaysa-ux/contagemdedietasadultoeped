@@ -624,6 +624,8 @@ function requestText(line) {
   const m = REQ_RX.exec(t);
   if (m) start = m.index + m[0].length - m[2].length;
   else if (/^PREF/.test(t) && /\+/.test(t)) start = t.search(/[A-Z]/, 0) + (t.match(/^PREF\.?\s*:?\s*/) || [''])[0].length;
+  // prato com proteína genérica (ex.: "MACARRÃO BEM MACIO (PENNE) COM PROTEÍNA BEM MACIA")
+  else if (/\bPROTEINAS?\b/.test(t) && /\b(MACARRAO|PENNE|PURE|ARROZ|NHOQUE|RISOTO)\b/.test(t) && !/\b(SEM|NAO|BLOQ\w*|ALERG\w*|INTOLER\w*|EXCETO|EVITAR|RETIRAR|RESTRI\w*)\b/.test(t)) start = (t.match(/^[-\s>]*(PREF\.?\s*:?\s*)?/) || [''])[0].length;
   // composição com "+" sem negação (ex.: "MACARRÃO BEM MACIO + PROTEÍNA PASTOSA + LEGUMES A PONTO DE AMASSAR")
   else if (/\+/.test(t) && !/\b(SEM|NAO|BLOQ\w*|ALERG\w*|INTOLER\w*|EXCETO|EVITAR|RETIRAR|RESTRI\w*)\b/.test(t)) start = (t.match(/^[-\s>]*/) || [''])[0].length;
   if (start < 0) return null;
@@ -648,9 +650,9 @@ function resolveRequest(parts, ctx) {
   const { menu, cfg, block, isDM, plate } = ctx; const out = [], notes = [];
   for (const raw of parts) {
     const t = N(raw);
-    const form = /PASTOS/.test(t) ? 'PASTOSA' : /DESFIAD/.test(t) ? 'DESFIADA' : /MOID/.test(t) ? 'MOIDA' : /TIRAS|ISCAS/.test(t) ? 'TIRAS' : /GRELHAD/.test(t) ? 'GRELHADA' : /ASSAD/.test(t) ? 'ASSADA' : /CUBOS/.test(t) ? 'CUBOS' : '';
+    const form = /PASTOS/.test(t) ? 'PASTOSA' : /DESFIAD/.test(t) ? 'DESFIADA' : /MOID/.test(t) ? 'MOIDA' : /TIRAS|ISCAS/.test(t) ? 'TIRAS' : /GRELHAD/.test(t) ? 'GRELHADA' : /ASSAD/.test(t) ? 'ASSADA' : /CUBOS/.test(t) ? 'CUBOS' : (ctx.base === 'PASTOSA' && /PROTEINA/.test(t)) ? 'PASTOSA' : '';
     if (/^PROTEINA/.test(t)) {   // "PROTEÍNA PASTOSA" → proteína do dia na forma pedida
-      const extra = U(raw).replace(/^PROTE[ÍI]NA( DO DIA)?/, '').replace(/PASTOS[OA]|DESFIAD[OA]|MO[ÍI]D[OA]|EM TIRAS|GRELHAD[OA]|ASSAD[OA]|EM CUBOS/, '').trim();
+      const extra = U(raw).replace(/^PROTE[ÍI]NAS?( DO DIA)?/, '').replace(/PASTOS[OA]|DESFIAD[OA]|MO[ÍI]D[OA]|EM TIRAS|GRELHAD[OA]|ASSAD[OA]|EM CUBOS|BEM MACI[OA]|MACI[OA]/, '').trim();
       out.push((plate.parts.main ? protWithForm(plate.parts.main, plate.parts.chosenProt, form) : 'PROTEÍNA A DEFINIR') + (extra ? ' ' + extra : ''));
       continue;
     }
@@ -677,7 +679,7 @@ function resolveRequest(parts, ctx) {
     }
     // termo genérico no meio da frase (ex.: "MACARRÃO BEM MACIO COM PROTEÍNA PASTOSA")
     if (/PROTEINA/.test(t)) {
-      const ru = U(raw).replace(/PROTE[ÍI]NA( DO DIA)?( (PASTOS[OA]|DESFIAD[OA]|MO[ÍI]D[OA]|EM TIRAS|GRELHAD[OA]|ASSAD[OA]|EM CUBOS))?/, () => plate.parts.main ? protWithForm(plate.parts.main, plate.parts.chosenProt, form) : 'PROTEÍNA A DEFINIR');
+      const ru = U(raw).replace(/PROTE[ÍI]NAS?( DO DIA)?( (PASTOS[OA]|DESFIAD[OA]|MO[ÍI]D[OA]|EM TIRAS|GRELHAD[OA]|ASSAD[OA]|EM CUBOS|BEM MACI[OA]|MACI[OA]))?/, () => plate.parts.main ? protWithForm(plate.parts.main, plate.parts.chosenProt, form) : 'PROTEÍNA A DEFINIR');
       out.push(ru); continue;
     }
     // item escrito pelo nutricionista: vai como está; avisa se bater com bloqueio
@@ -957,7 +959,7 @@ function evaluate(b, menu, cfg) {
   // pedido explícito do nutricionista (bloqueios, preferência ou observação da copeira)
   const reqLines = [...r.requests, ...String(b.pref || '').split(' / '), ...String(b.copeira || '').split(' / ')].filter(Boolean);
   let req = null, reqSrc = null;
-  for (const l of reqLines) { const parts = requestText(l); if (parts) { reqSrc = U(l); req = resolveRequest(parts, { menu, cfg, block: new Set([...p.block, ...(r.condBlock || [])]), isDM: d.mods.has('DM'), plate: p }); break; } }
+  for (const l of reqLines) { const parts = requestText(l); if (parts) { reqSrc = U(l); req = resolveRequest(parts, { menu, cfg, block: new Set([...p.block, ...(r.condBlock || [])]), isDM: d.mods.has('DM'), plate: p, base: d.base }); break; } }
   if (req) { p.txt = req.txt; p.suf = []; p.changes = ['Montado conforme o pedido do nutricionista', ...req.notes]; if (req.conflict) p.review = true; }
   const full = p.txt + (p.suf.length ? ' - ' + p.suf.join(' / ') : '');
   if (req) why.push('pedido do nutricionista');
@@ -1089,7 +1091,7 @@ function buildPed(bed, menu, cfg) {
   const reqLines = [...r.requests, ...pref.split(' / '), ...cop.split(' / ')].filter(Boolean);
   for (const l of reqLines) {
     const parts = requestText(l); if (!parts) continue;
-    const rq = resolveRequest(parts, { menu: pm, cfg, block: new Set([...p.block, ...(r.condBlock || [])]), isDM: d.mods.has('DM'), plate: p });
+    const rq = resolveRequest(parts, { menu: pm, cfg, block: new Set([...p.block, ...(r.condBlock || [])]), isDM: d.mods.has('DM'), plate: p, base: d.base });
     const pratoR = rq.txt;
     return { kind: 'special', companion: acLines.join(' / '), sp: { leito: bed.leito, idadeMeses: idade, dieta: label, prato: pratoR, obs: notes, plate: `${label}: ${pratoR}`, bloq: obs.split(' / ').filter(x => N(x) !== N(l)).join(' / '), prefTxt: [pref, cop].filter(x => x && N(x) !== N(l)).join(' - '), text: `${label}: ${pratoR}`, review: rq.conflict || p.review, changes: ['Montado conforme o pedido do nutricionista', ...rq.notes], reason: '', hidden: [], block: p.block.map(labelOf) } };
   }
@@ -1498,6 +1500,9 @@ function finalSpecials() {
     .sort((a, b) => String(a.leito).localeCompare(String(b.leito), 'pt', { numeric: true }));
 }
 function countOf(id) { return S.ovrCount[id] ?? S.res.counts[id]; }
+// acompanhantes recebem dieta geral: somam na Dieta Geral Opção 1 (total para o chefe)
+function outCount(id) { const n = +countOf(id) || 0; return id === 'G1' ? n + (+countOf('AC') || 0) : n; }
+const outLines = () => E.LINES.filter(l => l.id !== 'AC');
 // ---------- alertas: sem dieta prescrita, leitos que não saíram no mapa, jejum ----------
 function bedNum(l) { const m = String(l).match(/^(\d+)/); return m ? +m[1] : null; }
 function floorGaps(floors) {
@@ -1530,7 +1535,8 @@ function renderResults() {
   const oth = Object.values(S.res.others).reduce((a, b) => a + b, 0);
   $('bigNums').innerHTML = `<div><b>${std}</b>pratos padrão</div><div><b>${sp.length}</b>pratos especiais</div><div><b>${std + sp.length}</b>total de pratos</div><div><b>${oth}</b>outras dietas</div>`;
   if (!$('countList').contains(document.activeElement))
-    $('countList').innerHTML = E.LINES.map(l => `<div><b>${esc(l.nome)}</b>${l.id === 'AC' ? `<span class="hint" style="display:block;margin:2px 0 0">Recebem dieta geral. Automático: ${S.res.acomp.eligible} com direito (${Object.entries(S.res.acomp.reasons).map(([k, v]) => k + ': ' + v).join(', ') || 'nenhum identificado'}), menos ${S.res.acomp.special} com prato especial. Ajuste se nem todos tiverem acompanhante.</span>` : ''}<textarea class="lt" data-lt="${l.id}" rows="2" aria-label="Prato ${esc(l.nome)}">${esc(stdLine(l.id))}</textarea>${(S.menu.lineOvr || {})[l.id] ? `<button class="chip" data-ltreset="${l.id}">Voltar ao automático</button>` : ''}</div><div><input type="number" min="0" inputmode="numeric" data-cnt="${l.id}" value="${countOf(l.id)}" aria-label="${esc(l.nome)}"></div>`).join('');
+    $('countList').innerHTML = E.LINES.map(l => `<div><b>${esc(l.nome)}</b>${l.id === 'AC' ? `<span class="hint" style="display:block;margin:2px 0 0">Recebem dieta geral. Automático: ${S.res.acomp.eligible} com direito (${Object.entries(S.res.acomp.reasons).map(([k, v]) => k + ': ' + v).join(', ') || 'nenhum identificado'}), menos ${S.res.acomp.special} com prato especial. Ajuste se nem todos tiverem acompanhante. Somados automaticamente na Dieta Geral Opção 1.</span>` : l.id === 'G1' ? `<span class="hint" id="g1Total" style="display:block;margin:2px 0 0;font-weight:600"></span>` : ''}<textarea class="lt" data-lt="${l.id}" rows="2" aria-label="Prato ${esc(l.nome)}">${esc(stdLine(l.id))}</textarea>${(S.menu.lineOvr || {})[l.id] ? `<button class="chip" data-ltreset="${l.id}">Voltar ao automático</button>` : ''}</div><div><input type="number" min="0" inputmode="numeric" data-cnt="${l.id}" value="${countOf(l.id)}" aria-label="${esc(l.nome)}"></div>`).join('');
+    { const g = $('g1Total'), ac = +countOf('AC') || 0; if (g) g.textContent = ac ? `Total para o chefe: ${outCount('G1')} (${+countOf('G1') || 0} pacientes + ${ac} acompanhantes)` : ''; }
   $('otherList').innerHTML = oth ? `<p class="hint"><b>Fora do prato:</b> ${Object.entries(S.res.others).map(([k, v]) => esc(k) + ' ' + v).join(' · ')}</p>` : '';
   $('sumMsg').textContent = summaryText(sp, std);
   if (!$('spList').contains(document.activeElement)) $('spList').innerHTML = sp.map(spCard).join('') || '<p class="hint">Nenhum prato especial.</p>';
@@ -1554,7 +1560,7 @@ function spCard(s) {
 }
 function summaryText(sp, std) {
   const L = [`CONTAGEM ${MEAL[S.meal]} – ${br(S.date)}`, ''];
-  E.LINES.forEach(l => { const n = +countOf(l.id) || 0; if (n) L.push(`${l.nome}: ${n}`); });
+  outLines().forEach(l => { const n = outCount(l.id); const ac = +countOf('AC') || 0; if (n) L.push(`${l.nome}: ${n}` + (l.id === 'G1' && ac ? ` (${n - ac} pacientes + ${ac} acompanhantes)` : '')); });
   L.push('', `PRATOS PADRÃO: ${std}`, `PRATOS ESPECIAIS: ${sp.length}`, `TOTAL DE PRATOS: ${std + sp.length}`);
   const o = Object.entries(S.res.others); if (o.length) L.push('', 'OUTRAS DIETAS: ' + o.map(([k, v]) => `${k} ${v}`).join(' · '));
   return L.join('\n');
@@ -1676,7 +1682,7 @@ $('xlsxBtn').onclick = async () => {
     put(r0, 1, `CONTAGEM ${MEAL[S.meal]}`, S0.title); safeMerge(`A${r0}:B${r0}`);
     put(r0 + 1, 1, `DATA: ${br(S.date)}`, S0.date); safeMerge(`A${r0 + 1}:B${r0 + 1}`);
     let r = r0 + 2;
-    for (const l of E.LINES) { const n = +countOf(l.id) || 0; put(r, 1, `${l.nome}: ${stdLine(l.id)}`, S0.la); put(r, 2, n, S0.lb); if (tpl?.getRow(3).height) ws.getRow(r).height = tpl.getRow(3).height; r++; }
+    for (const l of outLines()) { const n = outCount(l.id); put(r, 1, `${l.nome}: ${stdLine(l.id)}`, S0.la); put(r, 2, n, S0.lb); if (tpl?.getRow(3).height) ws.getRow(r).height = tpl.getRow(3).height; r++; }
     r++;
     const sp = finalSpecials();
     for (const s of sp) { if (r >= r0 + 60) break; const lt = /^\d+$/.test(s.leito) ? +s.leito : s.leito; put(r, 1, lt, S0.sa); put(r, 2, s.bloq ? richCell([{ t: s.plate + ' - ' }, { t: s.bloq, red: true }], S0.sb) : s.plate, S0.sb); if (tpl?.getRow(14).height) ws.getRow(r).height = tpl.getRow(14).height; r++; }
