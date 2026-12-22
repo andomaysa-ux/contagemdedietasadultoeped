@@ -168,6 +168,13 @@ details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
     <input type="file" id="mapFile" accept=".pdf,.xlsx,.xls,.csv,.txt" multiple>
     <p class="hint" id="floorMsg"></p>
     <div id="floorList" style="text-align:left"></div>
+    <div class="acx" style="text-align:left;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+      <h3 style="margin:0 0 4px">Acompanhantes</h3>
+      <p class="hint">O app já conta acompanhantes de crianças, 60 anos ou mais, oncológicos, intubados, gestantes e pacientes em dieta enteral. Envie também o cupom de acompanhantes: os leitos dele entram na conta, sem contar duas vezes.</p>
+      <label class="hint" style="display:block">Cupom de acompanhantes (PDF, Excel ou CSV)<br><input type="file" id="cupomFile" accept=".pdf,.xlsx,.xls,.csv,.txt"></label>
+      <p class="hint" id="cupomMsg"></p>
+      <label class="hint" style="display:block;margin-top:8px">Recomendados / VIP / notórios: quantidade total que recebe refeição<br><input type="number" id="vipQtd" min="0" inputmode="numeric" style="max-width:140px"></label>
+    </div>
     <details style="text-align:left;margin-top:8px"><summary>Colar linhas do Excel (leito, dieta, observação)</summary>
       <textarea id="mapPaste" rows="6"></textarea>
       <div class="row"><button id="mapPasteGo">Usar estas linhas</button></div>
@@ -991,9 +998,12 @@ const AC_RULES = [
   ['oncológico', /ONCOL|QUIMIOTERAP|RADIOTERAP|NEOPLAS|CANCER|LINFOMA|LEUCEMIA|METASTA/],
   ['intubado', /INTUBAD|ENTUBAD|\bIOT\b|TRAQUEOSTOM|\bTQT\b|VENTILACAO MECANICA/],
   ['gestante', /GESTANTE|GRAVIDA|GESTACAO|PUERPER|OBSTETR|MATERNIDADE/],
+  ['enteral', /ENTERAL|\bSNE\b|\bSNG\b|\bSOE\b|\bGTT\b|GASTROSTOM|JEJUNOSTOM/],
 ];
+const bedKey = l => N(String(l)).replace(/\s+/g, '');
 function companionReason(b, cfg) {
   if (b.isPed) return 'criança';
+  if (cfg.cupomBeds && cfg.cupomBeds.length && cfg.cupomBeds.map(bedKey).includes(bedKey(b.leito))) return 'cupom de acompanhantes';
   if (b.idadeMeses != null && b.idadeMeses >= 12 * (cfg.acompIdade || 60)) return (cfg.acompIdade || 60) + ' anos ou mais';
   if (b.allAcomp) return 'andar com acompanhante';
   const t = N([b.dieta, b.obs, b.pref, b.copeira, b.andar].filter(Boolean).join(' / '));
@@ -1028,9 +1038,16 @@ function classify(beds, menu, cfg) {
   }
   // acompanhantes com prato especial não entram na contagem de cima
   counts.AC = Math.max(0, eligible - acSpecial);
+  // leitos do cupom que não estão nos mapas enviados (mesmos andares)
+  const mapped = new Set(beds.map(b => bedKey(b.leito)));
+  const floorsOf = new Set(beds.map(b => Math.floor(parseInt(b.leito, 10) / 100)).filter(n => n > 0));
+  const cupomExtra = (cfg.cupomBeds || []).map(bedKey).filter((k, i, a) => a.indexOf(k) === i && !mapped.has(k) && floorsOf.has(Math.floor(parseInt(k, 10) / 100)));
+  if (cupomExtra.length) { counts.AC += cupomExtra.length; reasons['cupom (leito fora do mapa)'] = cupomExtra.length; }
+  const vip = Math.max(0, +cfg.vipQtd || 0);
+  if (vip) { counts.AC += vip; reasons['recomendados/VIP/notórios'] = vip; }
   const byBed = (a, b) => String(a.leito).localeCompare(String(b.leito), 'pt', { numeric: true });
   specials.sort(byBed); quiet.sort(byBed);
-  return { counts, others, specials, quiet, acomp: { eligible, special: acSpecial, reasons } };
+  return { counts, others, specials, quiet, acomp: { eligible: eligible + cupomExtra.length + vip, special: acSpecial, reasons, cupomExtra } };
 }
 
 // ---------- Pediatria: todo leito sai como prato especial ----------
@@ -1115,7 +1132,7 @@ function buildCompanion(leito, acompTxt, menu, cfg) {
   return { leito: String(leito) + 'AC', idadeMeses: null, dieta: 'DIETA GERAL', prato: p.txt, plate: 'DIETA GERAL: ' + p.txt + (p.suf.length ? ' - ' + p.suf.join(' / ') : ''), bloq, prefTxt: '', block: p.block.map(labelOf), changes: p.changes, review: p.review || HIDDEN.some(k => p.block.includes(k)), hidden: HIDDEN.filter(k => p.block.includes(k)).map(labelOf), acomp: true };
 }
 
-const ENGINE = { companionReason, AC_RULES, companionEligible, requestText, resolveRequest, CONDITIONS_DEFAULT, matchConditions, buildCompanion, buildPed, evaluate, HIDDEN, N, U, FOODS, FOOD_LABEL, CAT, CAT_LABEL, LINES, ANTIFERM_DEFAULT, scanFoods, scanCats, analyzeOption, parseDiet, parseRestr, buildPlate, lineText, classify, dietLabel, labelOf, joinE };
+const ENGINE = { bedKey, companionReason, AC_RULES, companionEligible, requestText, resolveRequest, CONDITIONS_DEFAULT, matchConditions, buildCompanion, buildPed, evaluate, HIDDEN, N, U, FOODS, FOOD_LABEL, CAT, CAT_LABEL, LINES, ANTIFERM_DEFAULT, scanFoods, scanCats, analyzeOption, parseDiet, parseRestr, buildPlate, lineText, classify, dietLabel, labelOf, joinE };
 if (typeof module !== 'undefined') module.exports = ENGINE;
 
 </script>
@@ -1315,7 +1332,14 @@ function engMenu() {
   return { ...m, legDia: m.legDia.split(/[,;+]| e /i).map(s => s.trim()).filter(Boolean),
     reservasProt: c.reservasProt, reservasVeg: c.reservasVeg, reservasPure: c.reservasPure, purePastosa: c.purePastosa, legExpand: c.legExpand };
 }
-const engCfg = () => S.cfg;
+// cupom de acompanhantes: guarda só números de leito (nada de nomes)
+function knownBeds() { return new Set([...S.floors, ...S.ped.floors].flatMap(f => f.beds.map(b => E.bedKey(b.leito)))); }
+function cupomBeds() {
+  const c = S.menu.cupom; if (!c) return [];
+  const known = knownBeds();
+  return [...new Set([...(c.kw || []), ...(c.tokens || []).filter(t => known.has(t))])].sort((a, b) => a.localeCompare(b, 'pt', { numeric: true }));
+}
+const engCfg = () => ({ ...S.cfg, cupomBeds: cupomBeds(), vipQtd: +S.menu.vip || 0 });
 
 // ---------- aba Cardápio ----------
 const TAGS = ['bovina', 'frango', 'peixe', 'frutos_mar', 'suina', 'ovo', 'lactose', 'gluten', 'soja', 'pimenta'];
@@ -1487,6 +1511,7 @@ function buildBeds() {
 function recalc() {
   buildBeds();
   renderFloors();
+  try { renderCupom(); } catch (e) {}
   if (!S.beds.length && !S.manual.length) { $('resArea').style.display = 'none'; return; }
   S.res = E.classify(S.beds, engMenu(), engCfg());
   renderResults();
@@ -1612,6 +1637,39 @@ $('mapFile').onchange = async e => {
   }
   S.ovrCount = {}; $('countList').innerHTML = ''; $('spList').innerHTML = ''; recalc();
 };
+async function fileLines(f) {
+  if (/\.pdf$/i.test(f.name)) {
+    await needPdf();
+    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false }).promise;
+    const out = [];
+    for (let i = 1; i <= doc.numPages; i++) { const tc = await (await doc.getPage(i)).getTextContent(); MAPA.groupLines(tc.items).forEach(l => out.push(Array.isArray(l) ? l.map(x => x.str ?? x).join(' ') : (l.text ?? l.str ?? String(l)))); }
+    return out;
+  }
+  const r = await fileToRows(f);
+  return (r.sheets ? r.sheets.flatMap(sh => sh.rows) : (r.rows || r)).map(row => Array.isArray(row) ? row.join(' ') : String(row));
+}
+$('cupomFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  $('cupomMsg').textContent = 'Lendo ' + f.name + '…';
+  try {
+    const lines = (await fileLines(f)).map(E.N);
+    const tokens = new Set(), kw = new Set();
+    for (const l of lines) {
+      for (const m of l.matchAll(/(?:^|[^\d\/.,:])(\d{3,4}[A-Z]?)(?![\d\/.,:])/g)) tokens.add(m[1]);
+      for (const m of l.matchAll(/\b(?:LEITO|LT|QUARTO|QTO|APTO|APT|APARTAMENTO)\.?\s*:?\s*(\d{3,4}[A-Z]?)\b/g)) kw.add(m[1]);
+    }
+    S.menu.cupom = { nome: f.name, tokens: [...tokens], kw: [...kw] }; queueSave();
+  } catch (err) { $('cupomMsg').textContent = `Não consegui ler ${f.name}: ${err.message || err}`; return; }
+  S.ovrCount.AC = undefined; delete S.ovrCount.AC; $('countList').innerHTML = ''; recalc(); renderCupom();
+};
+function renderCupom() {
+  const c = S.menu.cupom; if (document.activeElement !== $('vipQtd')) $('vipQtd').value = S.menu.vip || '';
+  if (!c) { $('cupomMsg').textContent = ''; return; }
+  const b = cupomBeds();
+  $('cupomMsg').innerHTML = `<b>${esc(c.nome)}</b>: ${b.length ? b.length + ' leito(s) com acompanhante: ' + esc(b.join(', ')) : 'nenhum leito reconhecido' + (S.floors.length ? '' : ' (envie os mapas primeiro)')} <button class="chip" id="cupomRm">Remover cupom</button>`;
+}
+document.addEventListener('click', e => { if (e.target.id === 'cupomRm') { delete S.menu.cupom; queueSave(); delete S.ovrCount.AC; $('countList').innerHTML = ''; recalc(); renderCupom(); } });
+$('vipQtd').oninput = e => { S.menu.vip = Math.max(0, +e.target.value || 0); queueSave(); delete S.ovrCount.AC; recalc(); };
 let PDFp = null;
 const needPdf = () => PDFp ||= loadScript(['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js'])
   .then(() => loadScript(['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js']));
