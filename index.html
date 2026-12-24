@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Contagem de dietas</title>
-<meta name="claude:search" content="Ferramenta de copa hospitalar para lançar o cardápio do dia, ler os mapas das copeiras em PDF por andar e gerar a contagem por dieta e os pratos especiais conforme alergias, intolerâncias e bloqueios. Também monta o pedido de marmitas de término de jejum e exporta a planilha de contagem em Excel. Visual sóbrio em branco, preto, azul-marinho e marrom, com modos de tela dia, noite e conforto.">
+<meta name="claude:search" content="Ferramenta de copa hospitalar para lançar o cardápio do dia, ler os mapas das copeiras em PDF por andar e gerar a contagem por dieta e os pratos especiais conforme alergias, intolerâncias e bloqueios. Separa por andar as preparações especiais do lanche da tarde, com uma tela só para a copeira. Também monta o pedido de marmitas de término de jejum e exporta a planilha de contagem em Excel. Visual sóbrio em branco, preto, azul-marinho e marrom, com modos de tela dia, noite e conforto.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Cormorant+Garamond:ital,wght@1,500;1,600&display=swap" rel="stylesheet">
 <script>try{const t=localStorage.getItem('cd:tela');if(t)document.documentElement.dataset.ui=t}catch(e){}</script>
 <style>
 /* Dia */
@@ -32,6 +32,215 @@ label{display:block;font-size:13px;font-weight:600;margin:12px 0 5px;color:var(-
 </style>
 </head>
 <body>
+<div id="splash" role="dialog" aria-modal="true" aria-labelledby="spHi" hidden>
+  <style>
+  #splash{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:20px 22px;overflow-y:auto;color:#0b2545;background:linear-gradient(135deg,#dcecfa 0%,#f3f8fd 35%,#e8f2fb 60%,#fdf3ea 100%);background-size:220% 220%;animation:spIn .45s ease both,spBg 16s ease-in-out infinite alternate;--sa:#f3a64a}
+  #splash[hidden]{display:none}
+  #splash.out{animation:spOut .5s ease both}
+  #splash .in{max-width:640px;width:100%;text-align:center}
+  #splash .art{width:min(430px,94vw);margin:0 auto 10px}
+  #splash .art svg{width:100%;height:auto;display:block;overflow:visible}
+  #splash .blob{transform-box:fill-box;transform-origin:center;animation:spGrow 1.1s cubic-bezier(.2,.8,.2,1) both}
+  #splash .b2{animation:spRing 3.8s 1s ease-out infinite;opacity:0}
+  #splash .pop{transform-box:fill-box;transform-origin:center bottom;animation:spPop .7s cubic-bezier(.2,1.3,.4,1) both}
+  #splash .steam path{animation:spSteam 2.8s ease-in-out infinite;opacity:0}
+  #splash .sun{transform-box:fill-box;transform-origin:center;animation:spPulse 3.4s ease-in-out infinite}
+  #splash .head{transform-origin:232px 112px;animation:spNod 3.4s ease-in-out infinite}
+  #splash .arm{transform-origin:254px 140px;animation:spArm 3.4s ease-in-out infinite}
+  #splash .cl{animation:spDrift 7s ease-in-out infinite alternate}
+  #splash .lf{animation:spFall 3.4s linear infinite}
+  #splash .lf2{animation:spSway 3.6s ease-in-out infinite}
+  #splash .rain path{animation:spRain 1.4s linear infinite}
+  #splash .bl,#splash .fw{transform-box:fill-box;transform-origin:center;animation:spBloom 3s ease-in-out infinite}
+  #splash .tw{animation:spTw 1.8s ease-in-out infinite}
+  #splash .hi{font:800 clamp(25px,5vw,34px)/1.15 "Plus Jakarta Sans",system-ui,sans-serif;margin:0;letter-spacing:-.01em;animation:spUp .7s .5s ease both}
+  #splash .sub{margin:6px 0 0;font-size:15px;color:#6a6f78;animation:spUp .7s .6s ease both}
+  #splash .ln{width:44px;height:3px;background:var(--sa);margin:18px auto;border-radius:3px;animation:spLn .9s .75s ease both}
+  #splash blockquote{position:relative;margin:0;padding:14px 10px;font:italic 600 clamp(23px,4.3vw,31px)/1.32 "Cormorant Garamond",Georgia,"Times New Roman",serif;color:#0b2545;isolation:isolate}
+  #splash blockquote::before{content:"";position:absolute;inset:-26px -40px;z-index:-1;border-radius:50%;
+    background:radial-gradient(closest-side,color-mix(in srgb,var(--sa) 38%,transparent),color-mix(in srgb,#9cc8f0 34%,transparent) 55%,transparent);
+    filter:blur(14px);opacity:0;animation:spAura 1.6s .9s ease forwards,spBreath 6s 2.5s ease-in-out infinite}
+  #splash blockquote .w{display:inline-block;opacity:0;transform:translateY(6px);filter:blur(3px);transition:opacity 1s ease,transform 1s cubic-bezier(.2,.8,.2,1),filter 1s ease}
+  #splash blockquote .w.on{opacity:1;transform:none;filter:none}
+  @keyframes spAura{to{opacity:1}}
+  @keyframes spBreath{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.06);opacity:.75}}
+  @keyframes spBg{0%{background-position:0% 0%}100%{background-position:100% 100%}}
+  #splash cite{display:block;margin-top:12px;font:700 13px/1.4 "Plus Jakarta Sans",system-ui,sans-serif;font-style:normal;letter-spacing:.08em;text-transform:uppercase;color:#8a5a3b;animation:spUp .9s 1s ease both}
+  #splash cite span{display:block;margin-top:3px;font-size:13px;font-weight:500;text-transform:none;letter-spacing:0;color:#6a6f78}
+  #splash button{margin-top:24px;min-height:52px;padding:0 36px;border-radius:99px;border:0;background:#0b2545;color:#ffffff;font:700 16px "Plus Jakarta Sans",system-ui,sans-serif;cursor:pointer;animation:spUp .9s 1.15s ease both;box-shadow:0 8px 22px rgba(11,37,69,.16)}
+  #splash button:focus-visible{outline:3px solid var(--sa);outline-offset:3px}
+  #splash .ft{margin-top:18px;font-size:12px;color:#8b909a;animation:spUp .9s 1.3s ease both}
+  #splash .artw{position:relative;width:min(430px,94vw);margin:0 auto 10px}
+  #splash .artw .art{margin:0;width:100%}
+  #splash .sparks{position:absolute;inset:0;pointer-events:none}
+  #splash .sparks i{position:absolute;display:block;transform:translate(-50%,-50%) scale(0);animation:spSparkle 2.6s ease-in-out infinite}
+  #splash .sparks svg{width:100%;height:100%;display:block;fill:#ffc93c;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 6px rgba(255,190,60,.9)) drop-shadow(0 0 12px rgba(255,210,120,.7))}
+  #splash .sparks i:nth-child(3n){animation-duration:3.2s}#splash .sparks i:nth-child(3n) svg{fill:var(--sa)}#splash .sparks i:nth-child(4n) svg{fill:#ffffff;filter:drop-shadow(0 0 4px #ffd36b) drop-shadow(0 0 10px #ffc93c)}
+  @keyframes spSparkle{0%,100%{opacity:0;transform:translate(-50%,-50%) scale(0) rotate(0)}45%{opacity:1;transform:translate(-50%,-50%) scale(1.15) rotate(45deg)}60%{opacity:.9;transform:translate(-50%,-50%) scale(.85) rotate(60deg)}}
+  @keyframes spIn{from{opacity:0}to{opacity:1}}
+  @keyframes spOut{to{opacity:0;transform:scale(1.03)}}
+  @keyframes spGrow{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
+  @keyframes spRing{0%{opacity:.6;transform:scale(1)}100%{opacity:0;transform:scale(1.18)}}
+  @keyframes spPop{from{opacity:0;transform:scale(.6) translateY(8px)}to{opacity:1;transform:none}}
+  @keyframes spSteam{0%{opacity:0;transform:translateY(6px)}35%{opacity:.8}100%{opacity:0;transform:translateY(-12px)}}
+  @keyframes spPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+  @keyframes spNod{0%,100%{transform:rotate(0)}50%{transform:rotate(2deg)}}
+  @keyframes spArm{0%,100%{transform:rotate(0)}50%{transform:rotate(-6deg)}}
+  @keyframes spDrift{to{transform:translateX(10px)}}
+  @keyframes spFall{0%{transform:translate(0,-6px) rotate(0);opacity:0}20%{opacity:1}100%{transform:translate(-14px,50px) rotate(160deg);opacity:0}}
+  @keyframes spSway{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(10deg)}}
+  @keyframes spRain{0%{transform:translateY(-14px);opacity:0}30%{opacity:1}100%{transform:translateY(22px);opacity:0}}
+  @keyframes spBloom{0%,100%{transform:scale(.92)}50%{transform:scale(1.1)}}
+  @keyframes spTw{0%,100%{opacity:1}50%{opacity:.35}}
+  @keyframes spUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+  @keyframes spLn{from{opacity:0;transform:scaleX(0)}to{opacity:1;transform:none}}
+  @media (prefers-reduced-motion:reduce){#splash,#splash *{animation:none!important;opacity:1!important}}
+  </style>
+  <div class="in">
+    <div class="artw"><div class="art" id="spArt" aria-hidden="true"></div><div class="sparks" aria-hidden="true"><i style="left:6%;top:14%;width:32px;height:32px;animation-delay:0s"><svg viewBox="0 0 24 24"><path d="M12 0C13 7 17 11 24 12C17 13 13 17 12 24C11 17 7 13 0 12C7 11 11 7 12 0Z"/></svg></i><i style="left:88%;top:8%;width:26px;height:26px;animation-delay:0.5s"><svg viewBox="0 0 24 24"><path d="M12 0C13 7 17 11 24 12C17 13 13 17 12 24C11 17 7 13 0 12C7 11 11 7 12 0Z"/></svg></i><i style="left:96%;top:52%;width:30px;height:30px;animation-delay:1.1s"><svg viewBox="0 0 24 24"><path d="M12 0C13 7 17 11 24 12C17 13 13 17 12 24C11 17 7 13 0 12C7 11 11 7 12 0Z"/></svg></i><i style="left:2%;top:62%;width:24px;height:24px;animation-delay:1.7s"><svg viewBox="0 0 24 24"><path d="M12 0C13 7 17 11 24 12C17 13 13 17 12 24C11 17 7 13 0 12C7 11 11 7 12 0Z"/></svg></i><i style="left:48%;top:-4%;width:22px;height:22px;animation-delay:0.9s"><svg viewBox="0 0 24 24"><path d="M12 0C13 7 17 11 24 12C17 13 13 17 12 24C11 17 7 13 0 12C7 11 11 7 12 0Z"/></svg></i><i style="left:72%;top:88%;width:24px;height:24px;animation-delay:2.2s"><svg viewBox="0 0 24 24"><path d="M12 0C13 7 17 11 24 12C17 13 13 17 12 24C11 17 7 13 0 12C7 11 11 7 12 0Z"/></svg></i><i style="left:22%;top:92%;width:28px;height:28px;animation-delay:1.4s"><svg viewBox="0 0 24 24"><path d="M12 0C13 7 17 11 24 12C17 13 13 17 12 24C11 17 7 13 0 12C7 11 11 7 12 0Z"/></svg></i><i style="left:60%;top:30%;width:20px;height:20px;animation-delay:2.6s"><svg viewBox="0 0 24 24"><path d="M12 0C13 7 17 11 24 12C17 13 13 17 12 24C11 17 7 13 0 12C7 11 11 7 12 0Z"/></svg></i><i style="left:-4%;top:30%;width:20px;height:20px;animation-delay:0.3s"><svg viewBox="0 0 24 24"><path d="M12 0C13 7 17 11 24 12C17 13 13 17 12 24C11 17 7 13 0 12C7 11 11 7 12 0Z"/></svg></i><i style="left:104%;top:26%;width:22px;height:22px;animation-delay:1.9s"><svg viewBox="0 0 24 24"><path d="M12 0C13 7 17 11 24 12C17 13 13 17 12 24C11 17 7 13 0 12C7 11 11 7 12 0Z"/></svg></i></div></div>
+    <h2 class="hi" id="spHi"></h2>
+    <p class="sub" id="spSub"></p>
+    <div class="ln"></div>
+    <blockquote id="spQ"></blockquote>
+    <cite id="spA"></cite>
+    <button id="spGo">Começar</button>
+    <div class="ft">Nutrição clínica · Hospital São Luiz Alphaville</div>
+  </div>
+  <script>
+// Ilustrações coloridas da entrada: cena do leito (janela muda com a estação) e prato visto de cima.
+var SC = (function () {
+  var PAL = {
+    verao: { bg: '#ffe7c4', bg2: '#fff3e0', ac: '#f3a64a' },
+    outono: { bg: '#f8dcc4', bg2: '#fdeee2', ac: '#d9793f' },
+    inverno: { bg: '#dbe8f6', bg2: '#eef4fb', ac: '#5f8fbf' },
+    primavera: { bg: '#f9dde4', bg2: '#fdf0f3', ac: '#e0798a' }
+  };
+  function g(cls, d, inner) { return '<g class="pop ' + cls + '" style="animation-delay:' + d + 's">' + inner + '</g>'; }
+  function janela(est, esp) {
+    var v = '';
+    if (esp === 'natal') v = '<rect x="34" y="40" width="96" height="86" fill="#1d3b66"/><circle cx="58" cy="62" r="1.6" fill="#fff"/><circle cx="106" cy="56" r="1.4" fill="#fff"/><circle cx="92" cy="80" r="1.2" fill="#fff"/><path class="tw" d="M82 50l3 7l7 1l-5 5l1 7l-6-3l-6 3l1-7l-5-5l7-1z" fill="#ffd36b"/><path d="M34 112q24 -10 48 0t48 -4v18H34z" fill="#eef4fb"/><path d="M34 46q12 10 24 0t24 0t24 0t24 0" stroke="#4f9a5a" stroke-width="3" fill="none"/>' + [40, 52, 64, 76, 88, 100, 112, 124].map(function (x, i) { return '<circle class="tw" style="animation-delay:' + (i * .25) + 's" cx="' + x + '" cy="' + (49 + (i % 2) * 3) + '" r="2.6" fill="' + ['#e8574e', '#ffd36b', '#5fb0e8'][i % 3] + '"/>'; }).join('');
+    else if (esp === 'fogos') v = '<rect x="34" y="40" width="96" height="86" fill="#1d3b66"/>' + [[62, 66, '#ffd36b'], [102, 60, '#e0798a'], [86, 90, '#7fd1c4']].map(function (f, i) { return '<g class="fw" style="animation-delay:' + (i * .6) + 's;transform-origin:' + f[0] + 'px ' + f[1] + 'px"><path d="M' + f[0] + ' ' + (f[1] - 12) + 'v6M' + f[0] + ' ' + (f[1] + 6) + 'v6M' + (f[0] - 12) + ' ' + f[1] + 'h6M' + (f[0] + 6) + ' ' + f[1] + 'h6M' + (f[0] - 8) + ' ' + (f[1] - 8) + 'l4 4M' + (f[0] + 4) + ' ' + (f[1] + 4) + 'l4 4M' + (f[0] + 8) + ' ' + (f[1] - 8) + 'l-4 4M' + (f[0] - 4) + ' ' + (f[1] + 4) + 'l-4 4" stroke="' + f[2] + '" stroke-width="2.4" stroke-linecap="round"/></g>'; }).join('');
+    else if (est === 'verao') v = '<rect x="34" y="40" width="96" height="86" fill="#bfe3f7"/><g class="sun"><circle cx="100" cy="66" r="14" fill="#ffc24d"/><circle cx="100" cy="66" r="20" fill="#ffc24d" opacity=".25"/></g><path d="M34 106q26 -14 52 -2t44 -6v28H34z" fill="#8fd18c"/><path d="M34 114q30 -8 60 2t36 -2v12H34z" fill="#6cbf72"/><ellipse class="cl" cx="56" cy="58" rx="12" ry="5" fill="#fff"/>';
+    else if (est === 'outono') v = '<rect x="34" y="40" width="96" height="86" fill="#ffe1bf"/><path d="M34 110q30 -10 60 0t36 -2v18H34z" fill="#e9b26f"/><rect x="62" y="78" width="6" height="34" fill="#8a5a3b"/><circle cx="65" cy="72" r="18" fill="#e0793f"/><circle cx="54" cy="80" r="11" fill="#f0a046"/><circle cx="78" cy="80" r="11" fill="#c95f2e"/>' + [[96, 50], [110, 64], [88, 70]].map(function (p, i) { return '<path class="lf" style="animation-delay:' + (i * 1.1) + 's" d="M' + p[0] + ' ' + p[1] + 'q6 -6 10 0q-6 6 -10 0z" fill="' + ['#e0793f', '#f0a046', '#c95f2e'][i] + '"/>'; }).join('');
+    else if (est === 'inverno') v = '<rect x="34" y="40" width="96" height="86" fill="#cfdeee"/><ellipse class="cl" cx="64" cy="58" rx="18" ry="8" fill="#fff"/><ellipse class="cl" cx="98" cy="66" rx="14" ry="6" fill="#f3f7fb" style="animation-delay:1.5s"/><g class="rain" stroke="#8fb0d4" stroke-width="2" stroke-linecap="round">' + [44, 60, 76, 92, 108, 122].map(function (x, i) { return '<path style="animation-delay:' + (i * .3) + 's" d="M' + x + ' 76l-3 8"/>'; }).join('') + '</g><path d="M34 112q30 -6 60 0t36 0v14H34z" fill="#a9c1db"/>';
+    else v = '<rect x="34" y="40" width="96" height="86" fill="#cfeaf9"/><path d="M34 108q30 -12 60 -2t36 -4v24H34z" fill="#9ad49a"/><path d="M130 52q-30 6 -50 26" stroke="#8a5a3b" stroke-width="3" fill="none"/>' + [[104, 56], [92, 64], [82, 74], [116, 52]].map(function (p, i) { return '<g class="bl" style="animation-delay:' + (i * .4) + 's;transform-origin:' + p[0] + 'px ' + p[1] + 'px"><circle cx="' + p[0] + '" cy="' + p[1] + '" r="6" fill="#f7a8bd"/><circle cx="' + p[0] + '" cy="' + p[1] + '" r="2" fill="#ffe08a"/></g>'; }).join('') + '<circle cx="50" cy="104" r="4" fill="#fff"/><circle cx="62" cy="110" r="4" fill="#ffd36b"/><circle cx="74" cy="104" r="4" fill="#f7a8bd"/>';
+    return '<clipPath id="jw"><rect x="34" y="40" width="96" height="86" rx="10"/></clipPath><rect x="28" y="34" width="108" height="98" rx="14" fill="#fff"/><g clip-path="url(#jw)">' + v + '</g><path d="M82 40v86M34 83h96" stroke="#fff" stroke-width="4"/>';
+  }
+  function comida(est, cx, cy, s) {
+    // porções coloridas num prato (vista de lado, achatada)
+    var c = { verao: ['#6cbf72', '#e8574e', '#f3a64a', '#e9c27a'], outono: ['#f0a046', '#6a9b4f', '#c95f2e', '#e9c27a'], inverno: ['#f0a046', '#4f9a5a', '#d98b4a', '#f4e3c3'], primavera: ['#7fc47a', '#f7a8bd', '#f3c94a', '#e8574e'] }[est];
+    return '<ellipse cx="' + (cx - 12 * s) + '" cy="' + (cy - 2 * s) + '" rx="' + 11 * s + '" ry="' + 5 * s + '" fill="#fffaf0"/>' +
+      '<circle cx="' + (cx + 2 * s) + '" cy="' + (cy - 5 * s) + '" r="' + 5 * s + '" fill="' + c[1] + '"/><circle cx="' + (cx + 8 * s) + '" cy="' + (cy - 3 * s) + '" r="' + 4.5 * s + '" fill="' + c[0] + '"/>' +
+      '<ellipse cx="' + (cx + 16 * s) + '" cy="' + (cy - 2 * s) + '" rx="' + 8 * s + '" ry="' + 4 * s + '" fill="' + c[3] + '"/><circle cx="' + (cx - 4 * s) + '" cy="' + (cy - 7 * s) + '" r="' + 3.6 * s + '" fill="' + c[2] + '"/>';
+  }
+  function leito(est, esp) {
+    var p = PAL[est];
+    return '<svg viewBox="0 0 360 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Paciente sorrindo no leito, com uma refeição colorida">' +
+      '<ellipse class="blob" cx="190" cy="132" rx="160" ry="104" fill="' + p.bg + '"/><ellipse class="blob b2" cx="190" cy="132" rx="160" ry="104" fill="none" stroke="' + p.ac + '" stroke-width="1.5"/>' +
+      g('', .25, janela(est, esp)) +
+      g('', .35, '<rect x="146" y="40" width="22" height="22" rx="6" fill="' + p.ac + '"/><path d="M154 45h6v5h5v6h-5v5h-6v-5h-5v-6h5z" fill="#fff"/>') +
+      g('', .45, '<rect x="176" y="86" width="12" height="112" rx="6" fill="#c9d3e0"/><rect x="176" y="160" width="160" height="30" rx="12" fill="#e4ebf3"/><rect x="186" y="188" width="7" height="24" rx="3" fill="#9aa8bb"/><rect x="318" y="188" width="7" height="24" rx="3" fill="#9aa8bb"/><rect x="186" y="94" width="66" height="54" rx="22" fill="#fff"/>' +
+        '<path d="M214 122q-24 6 -26 44h76q-2 -38 -28 -44z" fill="' + (est === 'inverno' ? '#7fa7cf' : est === 'outono' ? '#6f9bc4' : '#6fa0cf') + '"/><path d="M232 122l-7 15l7 5l7 -5z" fill="#fff"/><rect x="225" y="108" width="14" height="16" rx="5" fill="#e9b893"/>' +
+        '<g class="head"><g transform="translate(232 114) scale(.8) translate(-232 -114)"><path d="M208 96q-6 -38 24 -40q30 2 25 40q2 14 -4 24q-4 4 -10 2q4 -8 2 -16h-27q-2 8 2 16q-6 2 -10 -2q-6 -10 -2 -24z" fill="#5a3a22"/><ellipse cx="232" cy="92" rx="20" ry="22" fill="#f2c7a3"/><path d="M223 66q22 -12 36 6q-4 8 -12 6q-10 -10 -24 -12z" fill="#7a4e2e" opacity=".55"/><path d="M212 96q-4 -30 18 -36q12 -4 22 4q-10 2 -18 12q-10 10 -22 20z" fill="#5a3a22"/><path d="M230 62q20 -2 24 22q1 6 0 10q-6 -18 -24 -22z" fill="#5a3a22"/><path d="M220 70q8 -6 16 -6" stroke="#8a5a36" stroke-width="2" stroke-linecap="round" fill="none" opacity=".8"/><circle cx="250" cy="76" r="4.5" fill="' + p.ac + '"/><circle cx="250" cy="76" r="1.8" fill="#fff"/><path d="M223 94q3 -3 6 0M236 94q3 -3 6 0" stroke="#3a2618" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="220" cy="101" r="3.6" fill="#f29f8a" opacity=".5"/><circle cx="245" cy="101" r="3.6" fill="#f29f8a" opacity=".5"/><path d="M226 104q6 6 12 0" stroke="#a24b3c" stroke-width="2.3" fill="none" stroke-linecap="round"/></g></g>' +
+        '<g class="arm"><path d="M254 140q18 4 22 -12" stroke="#6fa0cf" stroke-width="12" fill="none" stroke-linecap="round"/><circle cx="277" cy="126" r="6.5" fill="#f2c7a3"/><path d="M278 120l8 -18" stroke="#b9c2cc" stroke-width="3" stroke-linecap="round"/><circle cx="288" cy="99" r="4" fill="' + p.ac + '"/></g>' +
+        '<path d="M188 150h142q8 0 8 9v12h-158v-12q0 -9 8 -9z" fill="' + p.bg2 + '"/><path d="M188 150h142q8 0 8 9v3h-158v-3q0 -9 8 -9z" fill="#fff"/>') +
+      g('', .6, '<rect x="252" y="138" width="98" height="8" rx="4" fill="#b07a52"/><rect x="336" y="146" width="7" height="66" rx="3" fill="#b07a52"/>' +
+        '<ellipse cx="300" cy="134" rx="32" ry="8" fill="#fff"/><ellipse cx="300" cy="132.5" rx="25" ry="5.6" fill="#f6f1ea"/>' + comida(est, 298, 133, 1.05) +
+        '<rect x="334" y="114" width="12" height="20" rx="3" fill="' + (est === 'verao' ? '#ffb347' : est === 'outono' ? '#e8574e' : est === 'inverno' ? '#f4e3c3' : '#f7a8bd') + '"/><rect x="334" y="114" width="12" height="5" rx="2" fill="#fff" opacity=".6"/>') +
+      '<g class="steam" stroke="' + p.ac + '" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".7"><path d="M290 120q-5 -7 0 -14q5 -7 0 -14"/><path d="M302 118q-5 -7 0 -14q5 -7 0 -14" style="animation-delay:.9s"/><path d="M314 120q-5 -7 0 -14q5 -7 0 -14" style="animation-delay:1.7s"/></g>' +
+      '</svg>';
+  }
+  function prato(est, esp) {
+    var p = PAL[est], cx = 180, cy = 122;
+    var food = {
+      verao: '<ellipse cx="160" cy="138" rx="19" ry="13" fill="#fffaf0"/><circle cx="154" cy="134" r="1.4" fill="#efe6d2"/><circle cx="164" cy="140" r="1.4" fill="#efe6d2"/><ellipse cx="160" cy="108" rx="16" ry="11" fill="#5a3426"/><circle cx="155" cy="105" r="2" fill="#7a4a36"/><circle cx="165" cy="110" r="2" fill="#7a4a36"/><path d="M178 96q14 -18 34 -6q-8 20 -34 6z" fill="#5fb36a"/><path d="M184 112q16 -14 30 -2q-10 16 -30 2z" fill="#86c97e"/><circle cx="200" cy="96" r="7" fill="#e8574e"/><circle cx="200" cy="96" r="3.5" fill="#f58b80"/><circle cx="212" cy="108" r="6" fill="#e8574e"/><ellipse cx="204" cy="140" rx="22" ry="13" fill="#e2b061"/><path d="M190 134l26 8M192 142l22 6" stroke="#c48a3c" stroke-width="2.2" stroke-linecap="round"/><rect x="176" y="124" width="16" height="5" rx="2.5" fill="#f3943a" transform="rotate(-20 184 126)"/><rect x="178" y="132" width="14" height="5" rx="2.5" fill="#f7a94f" transform="rotate(14 185 134)"/>',
+      outono: '<ellipse cx="164" cy="112" rx="20" ry="14" fill="#f0a046"/><path d="M152 110q12 -6 24 0" stroke="#fff" stroke-width="2" opacity=".6" fill="none"/><ellipse cx="204" cy="136" rx="20" ry="12" fill="#b9733f"/><circle cx="198" cy="104" r="7" fill="#6a9b4f"/><circle cx="208" cy="110" r="6" fill="#7fae5f"/><ellipse cx="164" cy="140" rx="14" ry="9" fill="#fffaf0"/><rect x="182" y="120" width="8" height="8" rx="2" fill="#c95f2e"/><rect x="190" y="128" width="7" height="7" rx="2" fill="#e0793f"/>',
+      inverno: '<circle cx="180" cy="122" r="34" fill="#f0a046"/><circle cx="180" cy="122" r="34" fill="none" stroke="#fff" stroke-width="3" opacity=".5"/><path d="M164 112q16 10 32 0" stroke="#fff" stroke-width="3" fill="none" opacity=".75"/><circle cx="172" cy="128" r="3" fill="#4f9a5a"/><circle cx="188" cy="118" r="3" fill="#4f9a5a"/><circle cx="184" cy="132" r="2.6" fill="#4f9a5a"/>',
+      primavera: '<ellipse cx="160" cy="138" rx="18" ry="12" fill="#fffaf0"/><path d="M146 110q14 -20 36 -10q-8 20 -36 10z" fill="#7fc47a"/><path d="M152 118q12 -12 26 -4q-8 12 -26 4z" fill="#a6d98f"/><ellipse cx="204" cy="140" rx="21" ry="12" fill="#e9a07a"/><path d="M190 136l24 6" stroke="#c97f5a" stroke-width="2" stroke-linecap="round"/><circle cx="200" cy="102" r="8" fill="#f3c94a"/><circle cx="212" cy="112" r="6" fill="#e8574e"/><circle cx="188" cy="122" r="7" fill="#f7a8bd"/><circle cx="188" cy="122" r="2.4" fill="#ffe08a"/><rect x="172" y="128" width="12" height="5" rx="2.5" fill="#f3943a"/>',
+    }[est];
+    var deco = {
+      verao: '<g class="pop" style="animation-delay:.85s"><path d="M262 70a26 26 0 0 0 52 0z" fill="#6cbf72"/><path d="M266 70a22 22 0 0 0 44 0z" fill="#fff"/><path d="M269 70a19 19 0 0 0 38 0z" fill="#f2675c"/><circle cx="282" cy="78" r="1.6" fill="#3a2618"/><circle cx="292" cy="82" r="1.6" fill="#3a2618"/><circle cx="300" cy="76" r="1.6" fill="#3a2618"/></g><g class="sun"><circle cx="76" cy="62" r="14" fill="#ffc24d"/><circle cx="76" cy="62" r="21" fill="#ffc24d" opacity=".25"/></g>',
+      outono: '<g class="pop" style="animation-delay:.85s"><circle cx="288" cy="72" r="16" fill="#e8574e"/><path d="M288 58q2 -8 8 -10" stroke="#8a5a3b" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M292 56q8 -6 14 -2q-6 6 -14 2z" fill="#6a9b4f"/><circle cx="282" cy="68" r="4" fill="#fff" opacity=".35"/></g>' + [[70, 64, '#e0793f'], [92, 186, '#f0a046'], [286, 180, '#c95f2e']].map(function (l, i) { return '<path class="lf2" style="animation-delay:' + (i * .9) + 's;transform-origin:' + l[0] + 'px ' + l[1] + 'px" d="M' + l[0] + ' ' + l[1] + 'q10 -12 20 0q-10 12 -20 0z" fill="' + l[2] + '"/>'; }).join(''),
+      inverno: '<g class="pop" style="animation-delay:.85s"><path d="M266 64h36v24a14 14 0 0 1 -14 14h-8a14 14 0 0 1 -14 -14z" fill="#5f8fbf"/><path d="M302 70h5a8 8 0 0 1 0 16h-5" stroke="#5f8fbf" stroke-width="4" fill="none"/><ellipse cx="284" cy="66" rx="16" ry="4" fill="#c98a5a"/></g><g class="steam" stroke="#8fb0d4" stroke-width="2.4" fill="none" stroke-linecap="round"><path d="M278 56q-4 -6 0 -12q4 -6 0 -12"/><path d="M290 56q-4 -6 0 -12q4 -6 0 -12" style="animation-delay:1s"/></g><g class="pop" style="animation-delay:1s"><path d="M64 176q8 -18 30 -14q6 10 -4 20q-18 6 -26 -6z" fill="#e3b77a"/><path d="M72 170q8 -4 16 0" stroke="#c9944f" stroke-width="2" fill="none"/></g>',
+      primavera: [[70, 64], [86, 182], [290, 70], [302, 180]].map(function (f, i) { return '<g class="bl" style="animation-delay:' + (.8 + i * .2) + 's;transform-origin:' + f[0] + 'px ' + f[1] + 'px">' + [0, 72, 144, 216, 288].map(function (a) { var r = a * Math.PI / 180; return '<circle cx="' + (f[0] + 7 * Math.cos(r)).toFixed(1) + '" cy="' + (f[1] + 7 * Math.sin(r)).toFixed(1) + '" r="5.5" fill="' + ['#f7a8bd', '#c7b8f0', '#ffd36b', '#9fd8f0'][i] + '"/>'; }).join('') + '<circle cx="' + f[0] + '" cy="' + f[1] + '" r="3.4" fill="#fff6c9"/></g>'; }).join('')
+    }[est];
+    if (esp === 'natal') deco = [[72, 64, '#e8574e'], [290, 70, '#ffd36b'], [86, 182, '#4f9a5a'], [298, 178, '#e8574e']].map(function (b, i) { return '<g class="tw" style="animation-delay:' + (i * .3) + 's"><circle cx="' + b[0] + '" cy="' + b[1] + '" r="9" fill="' + b[2] + '"/><rect x="' + (b[0] - 3) + '" y="' + (b[1] - 13) + '" width="6" height="5" rx="1" fill="#c9a45a"/><circle cx="' + (b[0] - 3) + '" cy="' + (b[1] - 3) + '" r="2.4" fill="#fff" opacity=".5"/></g>'; }).join('');
+    return '<svg viewBox="0 0 360 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Prato colorido e nutritivo visto de cima">' +
+      '<ellipse class="blob" cx="180" cy="124" rx="150" ry="104" fill="' + p.bg + '"/><ellipse class="blob b2" cx="180" cy="124" rx="150" ry="104" fill="none" stroke="' + p.ac + '" stroke-width="1.5"/>' +
+      g('', .3, '<ellipse cx="180" cy="128" rx="66" ry="64" fill="#0b2545" opacity=".06"/><circle cx="180" cy="122" r="62" fill="#fff"/><circle cx="180" cy="122" r="50" fill="#f8f4ee"/>') +
+      g('', .55, food) +
+      g('', .7, '<rect x="96" y="80" width="7" height="86" rx="3.5" fill="#b07a52"/><path d="M92 62v18q0 6 7.5 6t7.5 -6V62" stroke="#b9c2cc" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M99.5 62v20" stroke="#b9c2cc" stroke-width="3" stroke-linecap="round"/>' +
+        '<rect x="256" y="104" width="7" height="72" rx="3.5" fill="#b07a52"/><path d="M256 106q0 -30 8 -42q6 10 6 42z" fill="#d5dbe2"/>') +
+      deco + '</svg>';
+  }
+  return { PAL: PAL, leito: leito, prato: prato };
+})();
+
+  (function () {
+    try {
+      if (location.hash === '#copeira') return;
+      if (sessionStorage.getItem('cd:entrada')) return;
+    } catch (e) {}
+    // frases para a equipe de nutrição: profissionalismo, ética e cuidado. Verão = energia, outono = gratidão, inverno = ética e acolhimento, primavera = esperança
+    var T = {"cuidado": [["Ninguém é inútil neste mundo enquanto alivia o fardo de outra pessoa.", "Charles Dickens", "Nosso amigo comum"], ["Onde quer que haja um ser humano, há uma oportunidade para a bondade.", "Sêneca", "Sobre a vida feliz"], ["Nenhum ato de bondade, por menor que seja, é jamais desperdiçado.", "Esopo", "O leão e o rato"], ["Diante da doença, procure duas coisas: fazer o bem, ou ao menos não fazer o mal.", "Hipócrates", "Epidemias"], ["O primeiro requisito de um hospital é não fazer mal ao doente.", "Florence Nightingale", "Notas sobre hospitais"], ["Trate as pessoas como se fossem o que deveriam ser, e você as ajudará a se tornarem o que são capazes de ser.", "Goethe", "Os anos de aprendizado de Wilhelm Meister"], ["O que não é bom para a colmeia não é bom para a abelha.", "Marco Aurélio", "Meditações"], ["Amar ou ter amado, isso basta.", "Victor Hugo", "Os miseráveis"], ["O coração tem razões que a própria razão desconhece.", "Blaise Pascal", "Pensamentos"], ["Age de tal modo que trates a humanidade, em ti e em qualquer outro, sempre como um fim, e nunca apenas como um meio.", "Immanuel Kant", "Fundamentação da metafísica dos costumes"], ["Se não é correto, não o faças; se não é verdade, não o digas.", "Marco Aurélio", "Meditações"], ["O bem-estar das pessoas é a lei suprema.", "Cícero", "Das leis"]], "alimento": [["A virtude está no meio-termo entre dois extremos.", "Aristóteles", "Ética a Nicômaco"], ["Dize-me o que comes, e te direi quem és.", "Brillat-Savarin", "A fisiologia do gosto"], ["A descoberta de um prato novo faz mais pela felicidade humana do que a descoberta de uma estrela.", "Brillat-Savarin", "A fisiologia do gosto"], ["Convidar alguém é encarregar-se da sua felicidade durante todo o tempo em que estiver sob o nosso teto.", "Brillat-Savarin", "A fisiologia do gosto"], ["O destino das nações depende da maneira como se alimentam.", "Brillat-Savarin", "A fisiologia do gosto"], ["Não se pode pensar bem, amar bem, dormir bem, se não se jantou bem.", "Virginia Woolf", "Um teto todo seu"], ["O melhor tempero do mundo é a fome.", "Miguel de Cervantes", "Dom Quixote"], ["A primeira riqueza é a saúde.", "Ralph Waldo Emerson", "A conduta da vida"], ["A dose é que faz o veneno.", "Paracelso", "Defensiones"], ["Grandes coisas não se fazem por impulso, mas por uma série de pequenas coisas reunidas.", "Vincent van Gogh", "Cartas a Théo"], ["Bem feito é melhor do que bem dito.", "Benjamin Franklin", "Almanaque do Pobre Ricardo"]], "energia": [["Não é porque as coisas são difíceis que não ousamos; é porque não ousamos que elas são difíceis.", "Sêneca", "Cartas a Lucílio"], ["Podem, porque pensam que podem.", "Virgílio", "Eneida"], ["Se avançarmos confiantes na direção dos nossos sonhos, encontraremos um êxito inesperado.", "Henry David Thoreau", "Walden"], ["Saber não basta; é preciso aplicar. Querer não basta; é preciso fazer.", "Goethe", "Os anos de peregrinação de Wilhelm Meister"], ["Aproveita o dia.", "Horácio", "Odes"], ["Nossas dúvidas são traidoras: fazem-nos perder o bem que poderíamos ganhar, por medo de tentar.", "William Shakespeare", "Medida por medida"], ["Escreve no teu coração que cada dia é o melhor dia do ano.", "Ralph Waldo Emerson", "Sociedade e solidão"], ["A sorte favorece a mente preparada.", "Louis Pasteur", "discurso em Lille"], ["Nada na vida deve ser temido, apenas compreendido.", "Marie Curie", "citada por Eve Curie"], ["Primeiro diz a ti mesmo o que queres ser; depois, faz o que tens de fazer.", "Epicteto", "Discursos"], ["A ciência não tem pátria, porque o saber é patrimônio da humanidade.", "Louis Pasteur", "discurso de 1888"], ["Tornamo-nos justos praticando atos justos.", "Aristóteles", "Ética a Nicômaco"], ["Nenhuma grande obra surge de repente.", "Epicteto", "Discursos"]], "gratidao": [["A gratidão não é só a maior das virtudes, mas a mãe de todas as outras.", "Cícero", "Em defesa de Plâncio"], ["A educação tem raízes amargas, mas os seus frutos são doces.", "Aristóteles", "citado por Diógenes Laércio"], ["Não estragues o que tens desejando o que não tens.", "Epicuro", "Sentenças"], ["Olha para dentro: lá está a fonte do bem, sempre pronta a jorrar, se a cavares sempre.", "Marco Aurélio", "Meditações"], ["A alma se tinge da cor dos seus pensamentos.", "Marco Aurélio", "Meditações"], ["Não são as coisas que nos perturbam, mas as opiniões que temos sobre elas.", "Epicteto", "Manual"], ["A mais certa marca da sabedoria é uma alegria constante.", "Montaigne", "Ensaios"], ["Enquanto ensinamos, aprendemos.", "Sêneca", "Cartas a Lucílio"], ["Aprender sem pensar é inútil; pensar sem aprender é perigoso.", "Confúcio", "Analectos"], ["O prazer aperfeiçoa a atividade.", "Aristóteles", "Ética a Nicômaco"], ["O homem superior pensa na virtude; o homem comum pensa no conforto.", "Confúcio", "Analectos"]], "renovacao": [["A esperança é o sonho do homem acordado.", "Aristóteles", "citado por Diógenes Laércio"], ["O começo é a parte mais importante do trabalho.", "Platão", "A República"], ["Ao amanhecer, lembra-te: acordo para fazer o trabalho de um ser humano.", "Marco Aurélio", "Meditações"], ["Começa já a viver, e conta cada dia como uma vida inteira.", "Sêneca", "Cartas a Lucílio"], ["Uma viagem de mil léguas começa com um único passo.", "Lao-Tsé", "Tao Te Ching"], ["Somos feitos da mesma matéria que os sonhos.", "William Shakespeare", "A tempestade"], ["Quem conhece os outros é sábio; quem conhece a si mesmo é iluminado.", "Lao-Tsé", "Tao Te Ching"], ["A vida é breve, a arte é longa.", "Hipócrates", "Aforismos"], ["Enquanto há vida, há esperança.", "Cícero", "Cartas a Ático"], ["A esperança é a coisa com penas que pousa na alma e canta, sem parar.", "Emily Dickinson", "Poemas"]]};
+    var el = document.getElementById('splash'), now = new Date();
+    var day = Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(2026, 0, 1)) / 864e5);
+    var SP = {
+      '01/01': ['Feliz Ano Novo, equipe!', 'Ano Novo', ['Escreve no teu coração que cada dia é o melhor dia do ano.', 'Ralph Waldo Emerson', 'Sociedade e solidão']],
+      '08/03': ['Feliz Dia da Mulher!', 'Dia Internacional da Mulher', ['Nada na vida deve ser temido, apenas compreendido.', 'Marie Curie', 'citada por Eve Curie']],
+      '07/04': ['Feliz Dia Mundial da Saúde!', 'Dia Mundial da Saúde', ['A primeira riqueza é a saúde.', 'Ralph Waldo Emerson', 'A conduta da vida']],
+      '01/05': ['Feliz Dia do Trabalho!', 'Dia do Trabalho', ['O prazer aperfeiçoa a atividade.', 'Aristóteles', 'Ética a Nicômaco']],
+      '12/05': ['Feliz Dia da Enfermagem!', 'Dia Internacional da Enfermagem', ['A enfermagem é uma arte, e exige uma dedicação tão grande quanto a obra de um pintor ou de um escultor.', 'Florence Nightingale', 'escritos sobre enfermagem']],
+      '02/07': ['Feliz Dia do Hospital!', 'Dia do Hospital', ['O primeiro requisito de um hospital é não fazer mal ao doente.', 'Florence Nightingale', 'Notas sobre hospitais']],
+      '31/08': ['Feliz Dia do Nutricionista!', 'Dia do Nutricionista', ['Convidar alguém é encarregar-se da sua felicidade durante todo o tempo em que estiver sob o nosso teto.', 'Brillat-Savarin', 'A fisiologia do gosto']],
+      '15/10': ['Feliz Dia do Professor!', 'Dia do Professor', ['Enquanto ensinamos, aprendemos.', 'Sêneca', 'Cartas a Lucílio']],
+      '16/10': ['Feliz Dia Mundial da Alimentação!', 'Dia Mundial da Alimentação', ['Dize-me o que comes, e te direi quem és.', 'Brillat-Savarin', 'A fisiologia do gosto']],
+      '20/10': ['Feliz Dia do Chef de Cozinha!', 'Dia Internacional do Chef', ['A descoberta de um prato novo faz mais pela felicidade humana do que a descoberta de uma estrela.', 'Brillat-Savarin', 'A fisiologia do gosto']],
+      '24/12': ['Feliz véspera de Natal, equipe!', 'Véspera de Natal', ['Enquanto há vida, há esperança.', 'Cícero', 'Cartas a Ático']],
+      '25/12': ['Feliz Natal, equipe!', 'Natal', ['A esperança é a coisa com penas que pousa na alma e canta, sem parar.', 'Emily Dickinson', 'Poemas']],
+      '31/12': ['Feliz Réveillon, equipe!', 'Último dia do ano', ['Que saia o velho, que entre o novo: que os sinos anunciem o que é verdadeiro.', 'Alfred Tennyson', 'In Memoriam']]
+    };
+    var Y = now.getFullYear(), dd = function (d) { return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2); };
+    var domingo = function (m, n) { var d = new Date(Y, m, 1); d.setDate(1 + (7 - d.getDay()) % 7 + 7 * (n - 1)); return d; };
+    var pascoa = (function () { var a = Y % 19, b = Math.floor(Y / 100), c = Y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1; return new Date(Y, mo - 1, da); })();
+    SP[dd(domingo(4, 2))] = ['Feliz Dia das Mães!', 'Dia das Mães', ['Amar ou ter amado, isso basta.', 'Victor Hugo', 'Os miseráveis']];
+    SP[dd(domingo(7, 2))] = ['Feliz Dia dos Pais!', 'Dia dos Pais', ['Saber não basta; é preciso aplicar. Querer não basta; é preciso fazer.', 'Goethe', 'Os anos de peregrinação de Wilhelm Meister']];
+    SP[dd(pascoa)] = ['Feliz Páscoa, equipe!', 'Páscoa', ['Começa já a viver, e conta cada dia como uma vida inteira.', 'Sêneca', 'Cartas a Lucílio']];
+    var md = (now.getMonth() + 1) * 100 + now.getDate();
+    // estações do hemisfério sul
+    var est = md >= 1221 || md < 321 ? ['verao', 'Verão', 'energia'] : md < 621 ? ['outono', 'Outono', 'gratidao'] : md < 923 ? ['inverno', 'Inverno', 'cuidado'] : ['primavera', 'Primavera', 'renovacao'];
+    var esp = SP[dd(now)];
+    var cena = day % 2 === 0 ? 'leito' : 'prato';              // um dia o leito, no outro o prato
+    var tema = cena === 'prato' ? 'alimento' : (Math.floor(day / 2) % 2 ? 'cuidado' : est[2]);
+    var extra = '';
+    if (esp) { extra = /Natal/.test(esp[1]) ? 'natal' : /Ano Novo|Último dia/.test(esp[1]) ? 'fogos' : ''; if (extra) cena = 'leito'; }
+    var L = T[tema], q = esp ? esp[2] : L[Math.floor(day / 2) % L.length], h = now.getHours();
+    el.style.setProperty('--sa', SC.PAL[est[0]].ac);
+    document.getElementById('spArt').innerHTML = SC[cena](est[0], extra);
+    document.getElementById('spHi').textContent = esp ? esp[0] : (h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + ', equipe!';
+    var dt = now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    document.getElementById('spSub').textContent = dt.charAt(0).toUpperCase() + dt.slice(1) + ' · ' + (esp ? esp[1] : est[1]);
+    // frase surgindo com suavidade, palavra por palavra
+    (function (txt) {
+      var bq = document.getElementById('spQ'); bq.setAttribute('aria-label', txt); bq.textContent = '';
+      var calma = false; try { calma = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+      if (calma) { bq.textContent = txt; return; }
+      var ws = [];
+      txt.split(/\s+/).forEach(function (p, i) { if (i) bq.appendChild(document.createTextNode(' ')); var sp = document.createElement('span'); sp.className = 'w'; sp.setAttribute('aria-hidden', 'true'); sp.textContent = p; bq.appendChild(sp); ws.push(sp); });
+      var passo = Math.max(60, Math.min(120, 1400 / ws.length));
+      ws.forEach(function (w, i) { w.style.transitionDelay = (1 + i * passo / 1000).toFixed(2) + 's'; });
+      requestAnimationFrame(function () { requestAnimationFrame(function () { ws.forEach(function (w) { w.classList.add('on'); }); }); });
+    })('“' + q[0] + '”');
+    document.getElementById('spA').innerHTML = q[1] + '<span>' + q[2] + '</span>';
+    el.hidden = false;
+    var go = document.getElementById('spGo');
+    function close() { try { sessionStorage.setItem('cd:entrada', '1'); } catch (e) {} el.classList.add('out'); setTimeout(function () { el.hidden = true; }, 480); }
+    go.onclick = close; el.addEventListener('keydown', function (e) { if (e.key === 'Escape' || e.key === 'Enter') close(); });
+    setTimeout(function () { go.focus(); }, 60);
+  })();
+  </script>
+</div>
+
 <style>
 header{background:var(--bg);border-bottom:1px solid var(--line)}
 header .wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;padding-top:16px;padding-bottom:14px}
@@ -46,9 +255,17 @@ header p{margin:2px 0 0;color:var(--mut);font-size:14px}
 .seg button{border:0;border-radius:9px;background:transparent;min-width:78px;min-height:38px;color:var(--mut)}
 .seg button[aria-pressed=true]{background:var(--em);color:var(--on)}
 nav{background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
-nav .wrap{display:flex;gap:4px;overflow-x:auto;padding-top:6px;padding-bottom:6px}
+nav .wrap{display:flex;gap:8px;overflow-x:auto;padding-top:6px;padding-bottom:6px}
 nav a{flex:none;color:var(--mut);text-decoration:none;font-weight:600;font-size:15px;padding:9px 14px;border-radius:99px;min-height:40px;display:flex;align-items:center}
-nav a[aria-current=page]{background:var(--pk);color:var(--pki);font-weight:700}
+nav a{--tc:#5d6370;gap:8px;color:var(--ink);border:1.5px solid color-mix(in srgb,var(--tc) 35%,transparent);background:color-mix(in srgb,var(--tc) 9%,transparent)}
+nav a::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--tc);flex:none}
+nav a:hover{background:color-mix(in srgb,var(--tc) 16%,transparent)}
+nav a[aria-current=page]{background:var(--tc);border-color:var(--tc);color:#fff;font-weight:700;box-shadow:0 4px 12px color-mix(in srgb,var(--tc) 35%,transparent)}
+nav a[aria-current=page]::before{background:#fff}
+nav a[href="#cardapio"]{--tc:#2e8b57}nav a[href="#contagem"]{--tc:#1f5fa8}nav a[href="#lanche"]{--tc:#d9792b}nav a[href="#jejum"]{--tc:#7b4fc9}nav a[href="#pediatria"]{--tc:#c2477a}nav a[href="#ajustes"]{--tc:#6b7280}
+/* faixa da cor da aba no alto de cada tela */
+section.v.on{border-top:4px solid var(--vc,transparent)}
+#v-cardapio{--vc:#2e8b57}#v-contagem{--vc:#1f5fa8}#v-lanche{--vc:#d9792b}#v-jejum{--vc:#7b4fc9}#v-pediatria{--vc:#c2477a}#v-ajustes{--vc:#6b7280}
 #sync{font-size:13px;color:var(--mut);padding-top:10px}
 @media(max-width:700px){header .wrap{grid-template-columns:1fr}.when{justify-content:start}}
 </style>
@@ -56,12 +273,12 @@ nav a[aria-current=page]{background:var(--pk);color:var(--pki);font-weight:700}
   <div class="brand"><div class="mark" aria-hidden="true"><i></i></div><div><h1>Contagem de dietas</h1><p>Nutrição · copa</p></div></div>
   <div class="when">
     <input type="date" id="dt" aria-label="Data">
-    <div class="seg" role="group" aria-label="Refeição"><button id="m-almoco" aria-pressed="false">Almoço</button><button id="m-jantar" aria-pressed="true">Jantar</button></div>
+    <div class="seg" id="segRef" role="group" aria-label="Refeição"><button id="m-almoco" aria-pressed="false">Almoço</button><button id="m-jantar" aria-pressed="true">Jantar</button></div>
     <div class="seg" role="group" aria-label="Tela"><button data-ui-set="dia">Dia</button><button data-ui-set="noite">Noite</button><button data-ui-set="conforto">Conforto</button></div>
   </div>
 </div></header>
 <nav><div class="wrap" id="tabs">
-  <a href="#cardapio">Cardápio</a><a href="#contagem">Contagem adulto</a><a href="#jejum">Término de jejum</a><a href="#pediatria">Pediatria</a><a href="#ajustes">Ajustes</a>
+  <a href="#cardapio">Cardápio</a><a href="#contagem">Contagem adulto</a><a href="#lanche">Lanche da tarde</a><a href="#jejum">Término de jejum</a><a href="#pediatria">Pediatria</a><a href="#ajustes">Ajustes</a>
 </div></nav>
 <div class="wrap" id="sync">Carregando…</div>
 
@@ -161,6 +378,29 @@ details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
 .sp .bl textarea{min-height:54px}
 .bl .none{font-size:14px}
 </style>
+<style>
+/* computador: aproveita a largura da tela */
+textarea.lt,.sp textarea{field-sizing:content}
+#floorList .floor{align-items:flex-start}
+@media(min-width:1000px){
+  .wrap{max-width:1480px;padding:0 28px}
+  .drop{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);column-gap:28px;text-align:left;align-items:start}
+  .drop>*{grid-column:1}
+  .drop>h2,.drop>.hint:first-of-type{text-align:left}
+  .drop>.acx{grid-column:2;grid-row:1 / span 9;border-top:0!important;border-left:1px solid var(--line);padding:0 0 0 24px!important;margin-top:0!important}
+  #floorList{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:10px;margin-top:6px}
+  #floorList .ck{font-size:13px!important}
+  .drop input[type=file]{justify-self:start}
+  #floorList .floor{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg)}
+  #resArea>.g2{grid-template-columns:minmax(380px,.85fr) minmax(0,1.6fr);align-items:start}
+  #spList{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;align-items:start}
+  #spList .sp{margin-top:0}
+  #v-cardapio .g2[style]>.box:first-child{position:sticky;top:64px;align-self:start}
+  #v-cardapio .g2[style]{align-items:start}
+  #stdLines{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px}
+}
+@media(min-width:1600px){#stdLines{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
 <section class="v" id="v-contagem"><div class="wrap">
   <div class="drop">
     <h2>Mapa das copeiras</h2>
@@ -185,6 +425,14 @@ details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
   <div id="resArea" style="display:none">
     <div id="alerts"></div>
     <div class="big" id="bigNums"></div>
+    <div class="box" id="confBox" style="margin-bottom:14px">
+      <h2>Conferência da contagem</h2>
+      <div class="g2" style="gap:12px;align-items:end">
+        <label class="hint" style="display:block">Censo do dia: pacientes adultos internados nos andares enviados<br><input type="number" id="censo" min="0" inputmode="numeric" style="max-width:140px" placeholder="ex.: 110"></label>
+        <label class="hint" style="display:block">Reserva para internações (pratos de dieta geral, somados na Geral Opção 1)<br><input type="number" id="reserva" min="0" inputmode="numeric" style="max-width:140px" placeholder="20"></label>
+      </div>
+      <div id="confOut" style="margin-top:10px"></div>
+    </div>
     <div class="g2">
       <div class="box">
         <h2>Contagem (parte de cima)</h2>
@@ -219,6 +467,49 @@ details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
 .jj textarea{font-size:14px}
 .counts textarea.lt{margin-top:4px;font-size:13px;padding:6px 8px;min-height:44px;color:var(--mut)}
 </style>
+<style>
+[hidden]{display:none!important}
+body[data-v=lanche] #segRef,body[data-v=lanche] #sync,body[data-v=copeira] #sync,body[data-v=copeira] nav,body[data-v=copeira] .when{display:none}
+.lan{display:grid;gap:18px}#lanAnd .chip{min-height:46px;font-size:16px}#lanAnd i{font-style:normal;font-weight:500;font-size:13px;opacity:.8}
+#lanCards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px;margin-top:14px;align-items:start}#lanCards .sp{margin:0}#lanCards .sp textarea{min-height:58px}#lanCards label textarea{margin-top:4px;font-weight:600;color:var(--ink)}
+.lin{display:flex;gap:8px;margin-top:12px;max-width:420px}.lin button{flex:none}
+#copAnd{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:16px 0}#copAnd button{min-height:58px;font-size:18px;font-weight:700}#copAnd button[aria-pressed=true]{background:var(--em);color:var(--on);border-color:var(--em)}
+.copm{font-size:18px;margin:14px 0}.copi{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:16px;padding:16px 0;border-top:2px solid var(--line);align-items:start}.copi strong{font-size:34px;line-height:1.05;font-weight:800}.copi p{margin:0;font-size:21px;line-height:1.3;font-weight:700;overflow-wrap:anywhere}.copi .copa{color:var(--red);font-size:18px;margin-top:6px}.copi small{color:var(--mut);font-size:14px}
+</style>
+<section class="v" id="v-lanche"><div class="wrap lan">
+  <div class="box">
+    <h2>1. Suba os mapas</h2>
+    <p class="hint">Os mesmos PDFs das copeiras, todos os andares de uma vez. O app separa por andar e já traz os pedidos de lanche que estiverem escritos no mapa.</p>
+    <div class="row"><input type="file" id="lanFile" accept=".pdf" multiple style="max-width:340px" aria-label="Mapas em PDF"><button id="lanUsar" hidden></button></div>
+    <p class="hint" id="lanLer" aria-live="polite"></p>
+    <label class="ck"><input type="checkbox" id="lanFrutas"> Incluir frutas e bebidas (água de coco, suco, chá). Sem marcar, saem só as preparações: ovos, mingau, vitaminas, iogurte, tapioca, suplementos…</label>
+    <details><summary>Andar sem mapa</summary><form class="lin" id="lanNovoAnd" style="margin-top:0"><input id="lanAndNome" maxlength="40" aria-label="Nome do andar" placeholder="ex.: 4º andar" autocomplete="off"><button>Criar</button></form></details>
+  </div>
+  <div class="box" id="lanPasso2" hidden>
+    <h2>2. Preparações especiais</h2>
+    <p class="hint">Escolha o andar e escreva o que cada leito vai receber.</p>
+    <div class="chips" id="lanAnd" style="margin-top:12px"></div>
+    <p class="hint" id="lanAviso"></p>
+    <div id="lanCards"></div>
+    <h3 style="margin-top:20px">Adicionar leito</h3>
+    <div class="chips" id="lanLeitos"></div>
+    <form class="lin" id="lanNovo"><input id="lanLeito" maxlength="12" aria-label="Número do leito" placeholder="Outro leito" autocomplete="off"><button>Adicionar</button></form>
+    <div class="row" style="margin-top:22px"><button class="pri" id="lanEnv" disabled></button><a href="#copeira" style="font-weight:600;color:var(--emk)">Ver como a copeira vê</a></div>
+    <p class="hint" id="lanMsg" aria-live="polite"></p>
+    <p class="priv">Só o que você envia fica salvo: leito, preparação, atenção e dieta, por 7 dias. Nome do paciente nunca.</p>
+  </div>
+  <div class="box" id="lanRes" hidden>
+    <h2>Para a cozinha</h2>
+    <div class="msg" id="lanTot"></div>
+    <div class="row"><button class="pri" id="lanCop">Copiar para a cozinha</button><button id="lanXls">Baixar folhas por andar</button><button id="lanLink">Copiar link das copeiras</button></div>
+    <p class="hint" id="lanXmsg" aria-live="polite"></p>
+  </div>
+</div></section>
+<section class="v" id="v-copeira"><div class="wrap" style="max-width:820px">
+  <h2 id="copData" style="font-size:26px"></h2>
+  <div id="copAnd"></div><div id="copLista" aria-live="polite"></div>
+</div></section>
+
 <section class="v" id="v-jejum"><div class="wrap">
   <style>
   .jjin{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:8px 12px;align-items:center;margin-top:8px}
@@ -333,6 +624,7 @@ details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
       <label for="cfgJJDM">DM</label><input id="cfgJJDM">
       <label for="cfgJJPF">Pastosa fria</label><input id="cfgJJPF">
       <label for="cfgJJHG">Hipogordura (HG)</label><input id="cfgJJHG">
+      <label for="cfgReserva">Reserva padrão para internações (pratos de dieta geral; dá para mudar no dia)</label><input id="cfgReserva" type="number" min="0" style="max-width:120px">
       <label for="cfgAcIdade">Idade mínima do paciente para o acompanhante ter refeição (adulto)</label><input id="cfgAcIdade" type="number" min="0" style="max-width:120px">
       <label for="cfgNoBeds">Números de leito que não existem (separados por vírgula)</label><input id="cfgNoBeds" placeholder="Ex.: 413, 513">
       <p class="hint">Assim eles não aparecem como "leito que não saiu no mapa".</p>
@@ -354,6 +646,7 @@ details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
       <li><b>Acompanhante com bloqueio</b>Se coincidir com o prato, gera o leito com AC (ex.: 410AC).</li>
       <li><b>Pediatria</b>Todo leito vira prato especial. Menor de 2 anos (pela data de nascimento do mapa): proteína desfiada. Pastosa: pastosa. Branda/leve e geral: conforme os ajustes acima. Se o mapa pedir desfiada, moída, em tiras ou grelhada, vale o que está no mapa.</li>
       <li><b>Acompanhantes</b>Recebem dieta geral. Têm direito: todas as crianças; pacientes com 60 anos ou mais (pela data de nascimento do mapa); oncológicos, intubados e gestantes (pelas palavras do mapa, como oncologia, quimioterapia, IOT, traqueostomia, gestante, puérpera); e todos os leitos de um andar marcado "todos com acompanhante". Conta também quando o paciente está em jejum ou sem dieta. O número sai automático e pode ser ajustado. Adulto: o acompanhante só vira prato especial se o bloqueio bater com o prato do dia ou se tiver alergia ou intolerância. Pediatria: qualquer bloqueio, intolerância ou alergia do acompanhante gera prato especial. Quem tem prato especial sai da contagem de acompanhantes.</li>
+      <li><b>Lanche da tarde</b>Pedidos escritos no mapa para o lanche entram sozinhos. Alergias e bloqueios do leito vão em ATENÇÃO. A copeira vê só o que foi enviado, no andar dela.</li>
       <li><b>Dietas sem prato da cozinha</b>Líquida (fria, sem resíduos, preparo de colonoscopia), gastroplastia, cremosa, enteral: ficam fora da contagem e dos pratos especiais.</li>
       <li><b>Jejum e alergia a remédio</b>Jejum prescrito no horário da refeição sai da contagem; alergias a medicamento são ignoradas.</li>
       <li><b>Proteína bloqueada</b>Tenta a outra opção do dia; se também for bloqueada, usa a primeira proteína de reserva compatível e marca para conferir.</li>
@@ -434,9 +727,9 @@ const CAT = { // categorias de proteína / alérgenos
   gluten: /MACARRAO|\bMASSAS?\b|ESPAGUETE|TALHARIM|PENNE|FUSILLI|LASANHA|\bPAO\b|\bPAES\b|FARINHA DE TRIGO|\bTRIGO\b|EMPANAD|MILANESA|CUSCUZ MARROQUINO|COUSCOUS|COUCOUS|NHOQUE|PANQUECA|\bTORTA\b|PASTEL|CROUTON|\bORZO\b|PANGRATTATO|PANGATRATO|ALMONDEGA|KIBE|QUIBE|YAKISOBA|CANELONE|RAVIOLI|CAPELETTI|SHOYU|PARMEGIANA|\bAVEIA\b|CEVADA|CENTEIO/,
   pimenta: /PIMENTA|APIMENTAD|PICANTE|CURRY|CAJUN/,
   // características que as dietas HAS, DM e HG bloqueiam
-  sodio: /EMBUTID|BACON|LINGUICA|CALABRESA|PRESUNTO|SALSICHA|SALAME|MORTADELA|PEPPERONI|CARNE SECA|CHARQUE|CARNE DE SOL|BACALHAU|SHOYU|MOLHO INGLES|MISSO|TEMPERO PRONTO|CALDO (DE CARNE |DE GALINHA )?EM CUBO|AZEITONA|PICLES|CONSERVA|PARMESAO|QUEIJO CURADO|FEIJOADA|DEFUMAD|SALGAD|BARBECUE|KETCHUP|MOSTARDA|TERIYAKI|NUGGET/,
+  sodio: /EMBUTID|BACON|LINGUICA|CALABRESA|PRESUNTO|SALSICHA|SALAME|MORTADELA|PEPPERONI|CARNE SECA|CHARQUE|CARNE DE SOL|BACALHAU|SHOYU|MOLHO INGLES|MISSO|TEMPERO PRONTO|CALDO (DE CARNE |DE GALINHA )?EM CUBO|AZEITONA|PICLES|CONSERVA|PARMESAO|QUEIJO CURADO|FEIJOADA|DEFUMAD|SALGAD|BARBECUE|KETCHUP|MOSTARDA|TERIYAKI|NUGGET|DEMI ?GLACE|\bROTY\b|\bROTI\b|MADEIRA|OSTRA|\bTARE\b|AGRI ?DOCE|GRAVY|MOLHO PRONTO|MOLHO DE QUEIJO|QUATRO QUEIJOS|CHEDDAR|PESTO|MOLHO ROSE|TEMPERO PRONTO/,
   acucar: /AGRIDOCE|CARAMEL|\bMEL\b|ACUCAR|LARANJA|ABACAXI|BARBECUE|TERIYAKI|\bDOCE\b|GOIABADA|MELADO|REDUCAO DE VINHO DO PORTO|ESPAGUETE DE ARROZ DOCE/,
-  gordura: /FRIT[OA]|EMPANAD|MILANESA|PARMEGIANA|BACON|PANCETA|TORRESMO|LINGUICA|CALABRESA|COSTELA|CUPIM|PICANHA|\bPELE\b|CREME DE LEITE|\bNATA\b|MAIONESE|GRATINAD|STROGONOFF|ESTROGONOFE|QUATRO QUEIJOS|MOLHO BRANCO|BECHAMEL|FONDUE|CROCANTE/,
+  gordura: /FRIT[OA]|EMPANAD|MILANESA|PARMEGIANA|BACON|PANCETA|TORRESMO|LINGUICA|CALABRESA|COSTELA|CUPIM|PICANHA|\bPELE\b|CREME DE LEITE|\bNATA\b|MAIONESE|GRATINAD|STROGONOFF|ESTROGONOFE|QUATRO QUEIJOS|MOLHO BRANCO|BECHAMEL|FONDUE|CROCANTE|\bROTY\b|\bROTI\b|GRAVY|MOLHO CREMOSO|AO CREME|CREME DE (QUEIJO|MOSTARDA|LEITE)|ALFREDO|CARBONARA|MOLHO DE MANTEIGA|NA MANTEIGA|BEURRE|TARTARO|MOLHO ROSE|PESTO|LEITE DE COCO|DENDE|MOLHO DE QUEIJO|CHEDDAR|CATUPIRY|REQUEIJAO/,
 };
 const PROT_CATS = ['frutos_mar', 'peixe', 'suina', 'frango', 'bovina', 'ovo', 'soja'];
 const MOLHO_RX = /MOLHO|\bROTY\b|\bROTI\b|STROGONOFF|ESTROGONOFE|BOLONHESA|\bSUGO\b|MOQUECA|ENSOPAD|GOULASH|AO VINHO|DEMI ?GLACE|\bCALDO\b|RAGU/;
@@ -766,7 +1059,7 @@ function buildPlate(menu, cfg, diet, restr, forceLine) {
   const veg = mods.has('VEGETARIANA') || mods.has('VEGANA') || restr.vegetariano || restr.vegano;
   const base = diet.base === 'BRANDA' || diet.base === 'PASTOSA' ? diet.base : 'GERAL';
   const isDM = mods.has('DM'), isHG = mods.has('HG');
-  const semMolho = isHG || block.has('molho') || (base === 'BRANDA' && cfg.brandaSemMolho) || base === 'PASTOSA';
+  const semMolho = block.has('molho') || (base === 'BRANDA' && cfg.brandaSemMolho) || base === 'PASTOSA';
 
   // 1) opção de partida
   let order;
@@ -899,9 +1192,8 @@ function buildPlate(menu, cfg, diet, restr, forceLine) {
   let txt = parts.join(' + ');
   const suf = [];
   if (isDM && cfg.dmSufixo) suf.push(cfg.dmSufixo);
-  if (semMolho && isHG) suf.push('SEM MOLHO');
   if (mods.has('FRIA')) suf.push('SERVIR FRIA');
-  if (protNote.length && !isHG && !block.has('molho')) suf.push(...protNote);
+  if (protNote.length && !block.has('molho')) suf.push(...protNote);
 
   // alergias que não dá para conferir só pelo nome do prato
   const hidden = ['lactose', 'gluten', 'ovo', 'soja', 'peixe', 'frutos_mar', 'pimenta', 'cebola', 'alho', 'tomate'].filter(k => block.has(k));
@@ -1132,7 +1424,50 @@ function buildCompanion(leito, acompTxt, menu, cfg) {
   return { leito: String(leito) + 'AC', idadeMeses: null, dieta: 'DIETA GERAL', prato: p.txt, plate: 'DIETA GERAL: ' + p.txt + (p.suf.length ? ' - ' + p.suf.join(' / ') : ''), bloq, prefTxt: '', block: p.block.map(labelOf), changes: p.changes, review: p.review || HIDDEN.some(k => p.block.includes(k)), hidden: HIDDEN.filter(k => p.block.includes(k)).map(labelOf), acomp: true };
 }
 
-const ENGINE = { bedKey, companionReason, AC_RULES, companionEligible, requestText, resolveRequest, CONDITIONS_DEFAULT, matchConditions, buildCompanion, buildPed, evaluate, HIDDEN, N, U, FOODS, FOOD_LABEL, CAT, CAT_LABEL, LINES, ANTIFERM_DEFAULT, scanFoods, scanCats, analyzeOption, parseDiet, parseRestr, buildPlate, lineText, classify, dietLabel, labelOf, joinE };
+// Bloqueios que importam para o almoço/jantar: tira suco, frutas, bebidas e lanches,
+// a não ser que o item apareça no cardápio do dia (ex.: abacaxi no molho). Alergias a frutas ficam sempre.
+const FRUTAS_RX = /\b(FRUTAS?|MACA|MAMAO|BANANA|LARANJA|ABACAXI|MELAO|MELANCIA|UVAS?|MORANGO|PERA|GOIABA|MANGA|KIWI|AMEIXA|ABACATE|MARACUJA|TANGERINA|MEXERICA|PONKAN|CAQUI|PESSEGO|ACEROLA|CAJU|COCO)\b/;
+const NAO_PRATO_RX = /\b(SUCOS?|CAFE|CHAS?|SOBREMESAS?|GELATINA|PAO|PAES|BOLACHAS?|BISCOITOS?|TORRADAS?|IOGURTES?|MINGAU|SUPLEMENTOS?|REFRIGERANTES?|AGUA DE COCO|ACHOCOLATADO|VITAMINA DE|DESJEJUM|LANCHES?|CEIA|COLACAO|BOLO|CHOCOLATE QUENTE|CAPPUCCINO)\b/;
+function cleanBloq(text, menuText) {
+  if (!text) return '';
+  const M = N(menuText || '');
+  const inMenu = it => { const w = (N(it).match(FRUTAS_RX) || [])[1]; return !!w && new RegExp('\\b' + w.replace(/S$/, '') + 'S?\\b').test(M); };
+  const segs = String(text).split(/\s*\/\s*|\s*;\s*|\s+-\s+|\n+/).filter(x => x.trim());
+  const out = []; let changed = false;
+  for (const seg of segs) {
+    const n = N(seg);
+    if (/ALERG/.test(n) && !NAO_PRATO_RX.test(n)) { out.push(seg.trim()); continue; }
+    const m = seg.match(/^(\s*(?:[A-ZÀ-Ü.]+\s*:\s*)?(?:SEM|NÃO|NAO|EVITAR|BLOQUEIO:?|BLOQ\.?:?|NÃO ACEITA|NAO ACEITA|NÃO GOSTA DE|NAO GOSTA DE)?\s*)/i);
+    const head = m ? m[1] : '';
+    const items = seg.slice(head.length).split(/\s*,\s*|\s+E\s+/i).filter(x => x.trim());
+    const keep = items.filter(it => { const t = N(it); if (NAO_PRATO_RX.test(t) && !/ALERG|INTOLER/.test(t)) return false; if (FRUTAS_RX.test(t) && !/ALERG|INTOLER/.test(t) && !inMenu(it)) return false; return true; });
+    if (keep.length === items.length) { out.push(seg.trim()); continue; }
+    changed = true;
+    if (!keep.length) continue;
+    out.push((head + (keep.length > 1 ? keep.slice(0, -1).join(', ') + ' E ' + keep[keep.length - 1] : keep[0])).trim());
+  }
+  // no mapa os bloqueios saem em vermelho mesmo sem a palavra SEM: acrescenta SEM
+  const NOSEM_RX = /^(SEM|NAO|ALERG|INTOLER|PREF|ACOMP|SOMENTE|APENAS|SO |ENVIAR|MANDAR|SERVIR|ACEITA|EVITAR|ENQUANTO|PREFERE|GOSTA|DIETA|OBS|CONFIRMAR|PODE|LIBERAD|LIBERAR|RESTRI|EXCETO|TROCAR|SUBSTITU|OFERECER|MANTER|CORTAR|COM |POUCO|MAIS|MENOS|ORIENTAD|PACIENTE|FAMILIA|MAE|PAI)/;
+  let semAdded = false;
+  // divide em itens por vírgula ou " E ", sem quebrar o que está entre parênteses
+  const splitItems = t => { const out = []; let cur = '', d = 0; const w = t.split(/(\s*,\s*|\s+E\s+|[()])/i); for (const p of w) { if (p === '(') d++; if (p === ')') d--; if (d === 0 && /^(\s*,\s*|\s+E\s+)$/i.test(p)) { out.push(cur); cur = ''; } else cur += p; } out.push(cur); return out.map(x => x.trim()).filter(Boolean); };
+  const joinItems = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' E ' + a[a.length - 1] : a[0];
+  const withSem = (changed ? out : segs.map(x => x.trim())).map(seg => {
+    const body = seg.replace(/^BLOQ(UEIO)?S?\.?\s*:?\s*/i, '');
+    const n = N(body), first = n.split(/\s*,\s*|\s+E\s+/)[0];
+    const isBloqTag = body !== seg;
+    const isSem = /^SEM\b/.test(n);
+    const isFood = isBloqTag || scanFoods(first).length || scanCats(first).size || /\b(LEGUMES?|SALADAS?|VERDURAS?|CARNES?|SOPAS?|CALDOS?|MOLHOS?|FRITURAS?|ARROZ|FEIJAO|MASSAS?|GRAOS?|EMBUTIDOS?|DOCES?|CONDIMENTOS?|TEMPEROS?|CEBOLA|ALHO|PIMENT\w*|CONDIMENTAD\w*|APIMENTAD\w*|GORDUR\w*|CRU[AS]?)\b/.test(first);
+    if (!isSem && (NOSEM_RX.test(n) || /^[A-Z .]{2,25}:/.test(n) || !isFood)) return isBloqTag ? (semAdded = true, body) : seg;
+    // SEM antes de cada item: "SEM LEGUMES, SEM SALADA E SEM CARNE VERMELHA"
+    const items = splitItems(body).map(it => /^SEM\b/i.test(it) ? it : 'SEM ' + it.replace(/^(N[ÃA]O\s+)/i, ''));
+    const res = joinItems(items);
+    if (res !== seg) semAdded = true;
+    return res;
+  });
+  return (changed || semAdded) ? withSem.join(' / ') : String(text).trim();
+}
+const ENGINE = { cleanBloq, bedKey, companionReason, AC_RULES, companionEligible, requestText, resolveRequest, CONDITIONS_DEFAULT, matchConditions, buildCompanion, buildPed, evaluate, HIDDEN, N, U, FOODS, FOOD_LABEL, CAT, CAT_LABEL, LINES, ANTIFERM_DEFAULT, scanFoods, scanCats, analyzeOption, parseDiet, parseRestr, buildPlate, lineText, classify, dietLabel, labelOf, joinE };
 if (typeof module !== 'undefined') module.exports = ENGINE;
 
 </script>
@@ -1269,6 +1604,7 @@ const DEF_CFG = {
   autoextTexto: 'ENVIAR APENAS ITENS DESCARTÁVEIS E COLHERES DE INOX',
   prefGeraEspecial: false,
   acompIdade: 60,
+  reservaPadrao: 20,
   sopaDM: 'SOPA DE ABOBRINHA, CHUCHU, CENOURA E BERINJELA',
   conditions: E.CONDITIONS_DEFAULT.map(c => ({ ...c })),
   // Marmitas de término de jejum. [PROTEÍNA] vira CARNE/FRANGO na forma certa; [LEGUMES] e [SOPA] vêm do cardápio
@@ -1517,16 +1853,51 @@ function recalc() {
   renderResults();
 }
 const spKey = s => s.leito + '|' + s.dieta;
+// texto do cardápio do dia: frutas nos bloqueios só aparecem se estiverem no preparo
+const menuText = () => { const m = S.menu || {}; return JSON.stringify([m.op1, m.op2, m.legDia, m.sopa, m.salada, m.veg, m.ped, m.pedProt, m.pedAcomp, m.pedLeg, m.pedMassa, m.protPastosa]); };
 function finalSpecials() {
   // prato e bloqueios ficam separados: os bloqueios saem em vermelho e negrito na planilha
   const withText = x => ({ ...x, text: x.plate + (x.bloq ? ' - ' + x.bloq : '') });
-  const auto = S.res.specials.filter(s => !S.delSp[spKey(s)]).map(s => withText({ ...s, plate: S.ovrSp[spKey(s)] ?? `${s.dieta}: ${s.prato}`, bloq: S.ovrBl[spKey(s)] ?? (s.obs || '') }));
+  const auto = S.res.specials.filter(s => !S.delSp[spKey(s)]).map(s => withText({ ...s, plate: S.ovrSp[spKey(s)] ?? `${s.dieta}: ${s.prato}`, bloq: S.ovrBl[spKey(s)] ?? E.cleanBloq(s.obs || '', menuText()) }));
   return [...auto, ...S.manual.map((m, i) => withText({ leito: m.leito, plate: m.text, bloq: m.bloq || '', manual: i, changes: [], review: false, reason: 'Manual' }))]
     .sort((a, b) => String(a.leito).localeCompare(String(b.leito), 'pt', { numeric: true }));
 }
 function countOf(id) { return S.ovrCount[id] ?? S.res.counts[id]; }
 // acompanhantes recebem dieta geral: somam na Dieta Geral Opção 1 (total para o chefe)
-function outCount(id) { const n = +countOf(id) || 0; return id === 'G1' ? n + (+countOf('AC') || 0) : n; }
+const reservaQtd = () => Math.max(0, +((S.menu && S.menu.reserva != null) ? S.menu.reserva : (S.cfg.reservaPadrao ?? 20)) || 0);
+function outCount(id) { const n = +countOf(id) || 0; return id === 'G1' ? n + (+countOf('AC') || 0) + reservaQtd() : n; }
+function g1Breakdown() { const p = +countOf('G1') || 0, ac = +countOf('AC') || 0, rs = reservaQtd(); const parts = [`${p} pacientes`]; if (ac) parts.push(`${ac} acompanhantes`); if (rs) parts.push(`${rs} reserva`); return parts.length > 1 ? `(${parts.join(' + ')})` : ''; }
+// fecha a conta: pacientes dos mapas = contagem + especiais + outras dietas + sem dieta + jejum
+function renderConf() {
+  if (document.activeElement !== $('censo')) $('censo').value = S.menu.censo || '';
+  if (document.activeElement !== $('reserva')) $('reserva').value = reservaQtd();
+  const N = S.beds.length;
+  const pad = E.LINES.filter(l => l.id !== 'AC').reduce((a, l) => a + (+countOf(l.id) || 0), 0);
+  const sp = finalSpecials(), spPac = sp.filter(x => x.manual == null && !/AC$/i.test(String(x.leito))).length, spAc = sp.filter(x => x.manual == null && /AC$/i.test(String(x.leito))).length, spMan = sp.filter(x => x.manual != null).length;
+  const o = S.res.others || {}, semD = o['SEM DIETA PRESCRITA'] || 0, jej = o['JEJUM'] || 0;
+  const outras = Object.entries(o).filter(([k]) => k !== 'SEM DIETA PRESCRITA' && k !== 'JEJUM').reduce((a, [, v]) => a + v, 0);
+  const soma = pad + spPac + outras + semD + jej;
+  const gaps = floorGaps(S.floors).length;
+  const ac = +countOf('AC') || 0, rs = reservaQtd();
+  const chefe = pad + ac + rs + sp.length;
+  const row = (t, v, cls) => `<tr${cls ? ` class="${cls}"` : ''}><td>${t}</td><td style="text-align:right;font-weight:700">${v}</td></tr>`;
+  let html = `<table style="width:100%;max-width:560px;border-collapse:collapse;font-size:14px">
+    ${row(`Pacientes adultos nos mapas (${S.floors.length} andar${S.floors.length === 1 ? '' : 'es'})`, N)}
+    ${row('&nbsp;&nbsp;na contagem de cima', pad)}${row('&nbsp;&nbsp;com prato especial', spPac)}${row('&nbsp;&nbsp;outras dietas (líquida, cremosa, enteral…)', outras)}${row('&nbsp;&nbsp;sem dieta prescrita', semD)}${row('&nbsp;&nbsp;em jejum nesta refeição', jej)}
+    ${soma !== N ? row('Diferença na soma: confira os ajustes manuais', soma - N) : ''}
+    ${row('Acompanhantes (dieta geral + especiais)', ac + spAc)}${rs ? row('Reserva para internações', rs) : ''}${spMan ? row('Pratos especiais manuais', spMan) : ''}
+    ${row('<b>Total de pratos para o chefe</b>', chefe)}</table>`;
+  const c = +S.menu.censo || 0;
+  if (c) {
+    const d = c - N;
+    html += d > 0 ? `<p class="hint" style="color:var(--red);font-weight:600;margin-top:8px">Censo ${c}: faltam ${d} paciente(s) nos mapas. Confira se algum andar não foi enviado${gaps ? ` e os ${gaps} leitos que não saíram no mapa` : ''}, ou se houve internação depois da impressão.</p>`
+      : d < 0 ? `<p class="hint" style="font-weight:600;margin-top:8px">Censo ${c}: os mapas têm ${-d} paciente(s) a mais. Pode ter havido alta depois da impressão, ou o censo não inclui algum andar enviado.</p>`
+      : `<p class="hint" style="font-weight:600;margin-top:8px">Censo ${c}: bate com os mapas ✓</p>`;
+  }
+  $('confOut').innerHTML = html;
+}
+$('censo').oninput = e => { S.menu.censo = Math.max(0, +e.target.value || 0); queueSave(); renderConf(); };
+$('reserva').oninput = e => { if (e.target.value === '') delete S.menu.reserva; else S.menu.reserva = Math.max(0, +e.target.value || 0); queueSave(); renderResults(); };
 const outLines = () => E.LINES.filter(l => l.id !== 'AC');
 // ---------- alertas: sem dieta prescrita, leitos que não saíram no mapa, jejum ----------
 function bedNum(l) { const m = String(l).match(/^(\d+)/); return m ? +m[1] : null; }
@@ -1556,12 +1927,13 @@ function renderResults() {
   $('resArea').style.display = '';
   $('alerts').innerHTML = alertsHtml(S.beds, S.floors, false);
   const sp = finalSpecials();
-  const std = E.LINES.reduce((a, l) => a + (+countOf(l.id) || 0), 0);
+  const std = E.LINES.reduce((a, l) => a + (+countOf(l.id) || 0), 0) + reservaQtd();
   const oth = Object.values(S.res.others).reduce((a, b) => a + b, 0);
   $('bigNums').innerHTML = `<div><b>${std}</b>pratos padrão</div><div><b>${sp.length}</b>pratos especiais</div><div><b>${std + sp.length}</b>total de pratos</div><div><b>${oth}</b>outras dietas</div>`;
   if (!$('countList').contains(document.activeElement))
     $('countList').innerHTML = E.LINES.map(l => `<div><b>${esc(l.nome)}</b>${l.id === 'AC' ? `<span class="hint" style="display:block;margin:2px 0 0">Recebem dieta geral. Automático: ${S.res.acomp.eligible} com direito (${Object.entries(S.res.acomp.reasons).map(([k, v]) => k + ': ' + v).join(', ') || 'nenhum identificado'}), menos ${S.res.acomp.special} com prato especial. Ajuste se nem todos tiverem acompanhante. Somados automaticamente na Dieta Geral Opção 1.</span>` : l.id === 'G1' ? `<span class="hint" id="g1Total" style="display:block;margin:2px 0 0;font-weight:600"></span>` : ''}<textarea class="lt" data-lt="${l.id}" rows="2" aria-label="Prato ${esc(l.nome)}">${esc(stdLine(l.id))}</textarea>${(S.menu.lineOvr || {})[l.id] ? `<button class="chip" data-ltreset="${l.id}">Voltar ao automático</button>` : ''}</div><div><input type="number" min="0" inputmode="numeric" data-cnt="${l.id}" value="${countOf(l.id)}" aria-label="${esc(l.nome)}"></div>`).join('');
-    { const g = $('g1Total'), ac = +countOf('AC') || 0; if (g) g.textContent = ac ? `Total para o chefe: ${outCount('G1')} (${+countOf('G1') || 0} pacientes + ${ac} acompanhantes)` : ''; }
+    { const g = $('g1Total'); if (g) g.textContent = g1Breakdown() ? `Total para o chefe: ${outCount('G1')} ${g1Breakdown()}` : ''; }
+    try { renderConf(); } catch (e) { console.error(e); }
   $('otherList').innerHTML = oth ? `<p class="hint"><b>Fora do prato:</b> ${Object.entries(S.res.others).map(([k, v]) => esc(k) + ' ' + v).join(' · ')}</p>` : '';
   $('sumMsg').textContent = summaryText(sp, std);
   if (!$('spList').contains(document.activeElement)) $('spList').innerHTML = sp.map(spCard).join('') || '<p class="hint">Nenhum prato especial.</p>';
@@ -1585,7 +1957,7 @@ function spCard(s) {
 }
 function summaryText(sp, std) {
   const L = [`CONTAGEM ${MEAL[S.meal]} – ${br(S.date)}`, ''];
-  outLines().forEach(l => { const n = outCount(l.id); const ac = +countOf('AC') || 0; if (n) L.push(`${l.nome}: ${n}` + (l.id === 'G1' && ac ? ` (${n - ac} pacientes + ${ac} acompanhantes)` : '')); });
+  outLines().forEach(l => { const n = outCount(l.id); const ac = +countOf('AC') || 0; if (n) L.push(`${l.nome}: ${n}` + (l.id === 'G1' ? (g1Breakdown() ? ' ' + g1Breakdown() : '') : '')); });
   L.push('', `PRATOS PADRÃO: ${std}`, `PRATOS ESPECIAIS: ${sp.length}`, `TOTAL DE PRATOS: ${std + sp.length}`);
   const o = Object.entries(S.res.others); if (o.length) L.push('', 'OUTRAS DIETAS: ' + o.map(([k, v]) => `${k} ${v}`).join(' · '));
   return L.join('\n');
@@ -1714,7 +2086,13 @@ async function saveFile({ filename, data }) {
 const RED = 'FFFF0000';
 function richCell(parts, baseStyle) {
   const bf = JSON.parse(JSON.stringify((baseStyle && baseStyle.font) || {}));
-  return { richText: parts.filter(p => p.t).map(p => ({ text: p.t, font: p.red ? { ...bf, bold: true, color: { argb: RED } } : bf })) };
+  const plain = { ...bf, bold: false }; delete plain.color;
+  return { richText: parts.filter(p => p.t).map(p => ({ text: p.t, font: p.red ? { ...bf, bold: true, color: { argb: RED } } : p.bold ? { ...bf, bold: true, color: { argb: 'FF000000' } } : plain })) };
+}
+// "DIETA GERAL HAS: PRATO" -> tipo de dieta em negrito
+function dietParts(plate) {
+  const i = String(plate || '').indexOf(':');
+  return i > 0 && i < 90 ? [{ t: plate.slice(0, i + 1), bold: true }, { t: plate.slice(i + 1) }] : [{ t: plate }];
 }
 let downloads = null;
 $('xlsxBtn').onclick = async () => {
@@ -1740,10 +2118,10 @@ $('xlsxBtn').onclick = async () => {
     put(r0, 1, `CONTAGEM ${MEAL[S.meal]}`, S0.title); safeMerge(`A${r0}:B${r0}`);
     put(r0 + 1, 1, `DATA: ${br(S.date)}`, S0.date); safeMerge(`A${r0 + 1}:B${r0 + 1}`);
     let r = r0 + 2;
-    for (const l of outLines()) { const n = outCount(l.id); put(r, 1, `${l.nome}: ${stdLine(l.id)}`, S0.la); put(r, 2, n, S0.lb); if (tpl?.getRow(3).height) ws.getRow(r).height = tpl.getRow(3).height; r++; }
+    for (const l of outLines()) { const n = outCount(l.id); put(r, 1, richCell([{ t: `${l.nome}:`, bold: true }, { t: ` ${stdLine(l.id)}` }], S0.la), S0.la); put(r, 2, n, S0.lb); if (tpl?.getRow(3).height) ws.getRow(r).height = tpl.getRow(3).height; r++; }
     r++;
     const sp = finalSpecials();
-    for (const s of sp) { if (r >= r0 + 60) break; const lt = /^\d+$/.test(s.leito) ? +s.leito : s.leito; put(r, 1, lt, S0.sa); put(r, 2, s.bloq ? richCell([{ t: s.plate + ' - ' }, { t: s.bloq, red: true }], S0.sb) : s.plate, S0.sb); if (tpl?.getRow(14).height) ws.getRow(r).height = tpl.getRow(14).height; r++; }
+    for (const s of sp) { if (r >= r0 + 60) break; const lt = /^\d+$/.test(s.leito) ? +s.leito : s.leito; put(r, 1, lt, S0.sa); put(r, 2, richCell([...dietParts(s.plate), { t: s.bloq ? ' - ' : '' }, { t: s.bloq, red: true }], S0.sb), S0.sb); if (tpl?.getRow(14).height) ws.getRow(r).height = tpl.getRow(14).height; r++; }
     ws.pageSetup = Object.assign({}, ws.pageSetup, { printArea: 'A1:B120', paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } });
     const buf = await wb.xlsx.writeBuffer();
     const fname = f ? f.name.replace(/\.xlsx$/i, '') + '.xlsx' : `Contagem de dieta ${nm}.xlsx`;
@@ -1880,7 +2258,7 @@ function pedRecalc() {
     const k = b.leito + '|' + e.sp.dieta;
     if (S.ped.del[k]) continue;
     cnt[e.sp.dieta] = (cnt[e.sp.dieta] || 0) + 1;
-    sp.push({ ...e.sp, k, plate: S.ped.ovrSp[k] ?? e.sp.plate, bloq: S.ped.ovrBl[k] ?? [e.sp.bloq, e.sp.prefTxt].filter(Boolean).join(' - ') });
+    sp.push({ ...e.sp, k, plate: S.ped.ovrSp[k] ?? e.sp.plate, bloq: S.ped.ovrBl[k] ?? E.cleanBloq([e.sp.bloq, e.sp.prefTxt].filter(Boolean).join(' - '), menuText()) });
     if (e.companion) {
       // acompanhante só vira prato especial se o bloqueio bater com o prato ou se houver alergia/intolerância
       const obsAc = e.companion.replace(/ACOMPANHANTE|\bACOMP\b|\bAC\b/g, '').replace(/^\W+/, '').trim();
@@ -1990,7 +2368,7 @@ $('pedXlsx').onclick = async () => {
     let r = r0 + 5, cut = 0;
     for (const x of sp) {
       if (r >= r0 + 33) { cut++; continue; }
-      put(r, 1, /^\d+$/.test(x.leito) ? +x.leito : x.leito, ST.a); put(r, 2, richCell([{ t: x.plate + (x.bloq || x.idadeMeses != null ? ' - ' : '') }, { t: x.bloq, red: true }, { t: x.idadeMeses != null ? (x.bloq ? ' - ' : '') + idadeTxt(x.idadeMeses) : '' }], ST.b), ST.b);
+      put(r, 1, /^\d+$/.test(x.leito) ? +x.leito : x.leito, ST.a); put(r, 2, richCell([...dietParts(x.plate), { t: x.bloq || x.idadeMeses != null ? ' - ' : '' }, { t: x.bloq, red: true }, { t: x.idadeMeses != null && x.bloq ? ' - ' : '' }, { t: x.idadeMeses != null ? idadeTxt(x.idadeMeses) : '', bold: true }], ST.b), ST.b);
       if (tpl?.getRow(5).height) ws.getRow(r).height = tpl.getRow(5).height;
       r++;
     }
@@ -2009,7 +2387,7 @@ function fillCfgForm() {
   $('cfgPurePast').value = c.purePastosa; $('cfgDm').value = c.dmSufixo; $('cfgBrMolho').checked = c.brandaSemMolho; $('cfgPastLeg').checked = c.pastosaLegumes; $('cfgPref').checked = !!c.prefGeraEspecial;
   $('cfgAf').value = c.antiferm.map(k => E.FOOD_LABEL[k] || k).join(', ');
   $('cfgSeleta').value = Object.entries(c.legExpand).map(([k, v]) => `${k} = ${v}`).join('\n');
-  $('cfgAuto').value = c.autoextTexto; $('cfgAcIdade').value = c.acompIdade || 60; $('cfgSopaDM').value = c.sopaDM || DEF_CFG.sopaDM; $('cfgCond').value = (c.conditions || DEF_CFG.conditions).map(x => `${x.nome} | ${x.palavras} | ${x.sai}`).join('\n'); $('cfgNoBeds').value = c.noBeds || ''; const jt = { ...DEF_CFG.jjTpl, ...(c.jjTpl || {}) }; ['G', 'B', 'BDM', 'DM', 'PF', 'HG'].forEach(k => $('cfgJJ' + k).value = jt[k]); $('cfgPedG').value = c.pedGeral || 'TIRAS'; $('cfgPedB').value = c.pedBranda || 'DESFIADA';
+  $('cfgAuto').value = c.autoextTexto; $('cfgAcIdade').value = c.acompIdade || 60; $('cfgReserva').value = c.reservaPadrao ?? 20; $('cfgSopaDM').value = c.sopaDM || DEF_CFG.sopaDM; $('cfgCond').value = (c.conditions || DEF_CFG.conditions).map(x => `${x.nome} | ${x.palavras} | ${x.sai}`).join('\n'); $('cfgNoBeds').value = c.noBeds || ''; const jt = { ...DEF_CFG.jjTpl, ...(c.jjTpl || {}) }; ['G', 'B', 'BDM', 'DM', 'PF', 'HG'].forEach(k => $('cfgJJ' + k).value = jt[k]); $('cfgPedG').value = c.pedGeral || 'TIRAS'; $('cfgPedB').value = c.pedBranda || 'DESFIADA';
 }
 $('cfgSave').onclick = async () => {
   const c = S.cfg;
@@ -2017,7 +2395,7 @@ $('cfgSave').onclick = async () => {
   c.purePastosa = E.U($('cfgPurePast').value); c.dmSufixo = E.U($('cfgDm').value); c.brandaSemMolho = $('cfgBrMolho').checked; c.pastosaLegumes = $('cfgPastLeg').checked; c.prefGeraEspecial = $('cfgPref').checked;
   c.antiferm = E.scanFoods(E.N($('cfgAf').value));
   c.legExpand = Object.fromEntries(lines($('cfgSeleta').value).map(l => l.split('=')).filter(p => p.length === 2).map(([k, v]) => [E.U(k), v.trim()]));
-  c.autoextTexto = E.U($('cfgAuto').value); c.acompIdade = +$('cfgAcIdade').value || 60; c.sopaDM = E.U($('cfgSopaDM').value) || DEF_CFG.sopaDM;
+  c.autoextTexto = E.U($('cfgAuto').value); c.acompIdade = +$('cfgAcIdade').value || 60; c.reservaPadrao = $('cfgReserva').value === '' ? 20 : Math.max(0, +$('cfgReserva').value || 0); c.sopaDM = E.U($('cfgSopaDM').value) || DEF_CFG.sopaDM;
   c.conditions = lines($('cfgCond').value).map(l => l.split('|').map(x => x.trim())).filter(p => p.length >= 3 && p[0] && p[1]).map(([nome, palavras, sai]) => ({ nome: E.U(nome), palavras, sai })); c.noBeds = $('cfgNoBeds').value.trim(); c.jjTpl = Object.fromEntries(['G', 'B', 'BDM', 'DM', 'PF', 'HG'].map(k => [k, E.U($('cfgJJ' + k).value) || DEF_CFG.jjTpl[k]])); c.pedGeral = $('cfgPedG').value; c.pedBranda = $('cfgPedB').value;
   $('cfgState').textContent = 'Salvando…';
   try { await writeDoc('config/main', JSON.parse(JSON.stringify(c))); $('cfgState').textContent = 'Salvo.'; } catch (e) { $('cfgState').textContent = 'Não salvou: ' + (e.message || e.code); }
@@ -2039,11 +2417,15 @@ function setUi(t) {
 }
 document.querySelectorAll('[data-ui-set]').forEach(b => b.onclick = () => setUi(b.dataset.uiSet));
 setUi(document.documentElement.dataset.ui);
-const VIEWS = ['cardapio', 'contagem', 'jejum', 'pediatria', 'ajustes'];
+// o que o lanche.js usa
+self.CD = { S, $, E, MAPA, esc, br, today, isFood, readPdfMap, copyText, saveFile, needExcelJS, getDb: () => db };
+const VIEWS = ['cardapio', 'contagem', 'lanche', 'copeira', 'jejum', 'pediatria', 'ajustes'];
 function route() {
   const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'cardapio';
+  document.body.dataset.v = v;
   VIEWS.forEach(x => $('v-' + x).classList.toggle('on', x === v));
   document.querySelectorAll('#tabs a').forEach(a => { if (a.getAttribute('href') === '#' + v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  self.CD.abre?.(v);
 }
 addEventListener('hashchange', route);
 $('dt').value = S.date;
@@ -2054,8 +2436,262 @@ $('m-almoco').setAttribute('aria-pressed', S.meal === 'almoco'); $('m-jantar').s
 route(); fillMenuForm(); fillCfgForm(); renderAll();
 (async () => {
   try { db = await Promise.race([window.claude?.use?.('db') ?? null, new Promise(r => setTimeout(() => r(null), 15000))]); } catch { db = null; }
+  self.CD.pronto = true; self.CD.liga?.(db);
   await loadCfg(); await loadMenu();
 })();
+}
+
+</script>
+<script>
+// ===== Lanche da tarde: preparações especiais por andar =====
+// A nutrição sobe os mapas, escreve o que cada leito recebe e envia. A copeira abre #copeira e vê só o andar dela.
+// Só vai para o banco o que foi enviado: leito, preparação, atenção e dieta. Nunca nome.
+{
+const { S, $, E, MAPA, esc, br, today, isFood, readPdfMap, copyText, saveFile, needExcelJS, getDb } = self.CD;
+const N = E.N, slug = s => N(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'andar';
+const ord = (a, b) => String(a).localeCompare(String(b), 'pt', { numeric: true });
+const hora = ms => ms ? new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+const limpa = s => String(s).replace(/[<>]{1,3}/g, ' ').replace(/^\s*-\s*/, '').replace(/\s+/g, ' ').trim();
+const NEG = /\b(SEM|NAO|BLOQ\w*|ALERG\w*|INTOLER\w*|EVITAR|RETIRAR|RESTRI\w*|SUSPEN\w*)\b/;
+const REF = /^\s*(ALMOCO|JANTAR|CAFE|DESJEJUM|COLACAO|CEIA|LANCHE(?: DA TARDE)?|MERENDA)\s*[-:]\s*/;
+// preparações diferentes do lanche (o lanche padrão não entra)
+const PF = /CREME DE FRUTA|PAPA DE FRUTA|FRUTA AMASSADA|FRUTA RASPADA|PURE DE FRUTA|FRUTA COZIDA|FRUTA ASSADA|COMPOTA|MACA (COZIDA|ASSADA)|BANANA (COZIDA|ASSADA|AMASSADA)/;
+const CATS = [
+  ['SUPLEMENTO', /SUPLEMENT|WHEY|ENSURE|NUTREN|FRESUBIN|CUBITAN|NUTRIDRINK|DIASIP|GLUCERNA|SUSTAGEN|MODULO|PROTEIN/],
+  ['VITAMINA', /VITAMINA|SHAKE|SMOOTHIE|BATID[OA]/],
+  ['MINGAU', /MINGAU|PAPA DE (AVEIA|ARROZ|MILHO|MAISENA)|CREME DE (ARROZ|AVEIA|MILHO|MAISENA)|AVEIA COZIDA/],
+  ['OVOS', /\bOVOS?\b|OMELETE|\bCLARAS?\b/],
+  ['IOGURTE', /IOGURTE|COALHADA|KEFIR/],
+  ['TAPIOCA / CREPIOCA / CUSCUZ', /TAPIOCA|CREPIOCA|CUSCUZ/],
+  ['CREME / PAPA DE FRUTA', PF],
+  ['SANDUÍCHE / PÃO / TORRADA', /SANDUICHE|\bMISTO\b|TORRADAS?|\bPAO\b|\bPAES\b|BISNAGUINHA|WRAP/],
+  ['GELATINA / PUDIM', /GELATINA|PUDIM|FLAN/],
+  ['BOLO / BISCOITO', /\bBOLO\b|BISCOITOS?|BOLACHAS?/],
+  ['SOPA / CALDO', /\bSOPAS?\b|\bCALDOS?\b/],
+  ['FRUTA', /\bFRUTAS?\b|SALADA DE FRUTA|BANANA|MAMAO|\bMACA\b|\bPERA\b|MELAO|MELANCIA|ABACATE|\bMANGA\b|\bUVAS?\b|MORANGO|ABACAXI|LARANJA|MEXERICA|TANGERINA|KIWI|AMEIXA/],
+  ['BEBIDA', /\bSUCOS?\b|\bCHAS?\b|\bCAFE\b|\bLEITE\b|ACHOCOLATADO|AGUA DE COCO/],
+];
+const LEVE = c => c === 'FRUTA' || c === 'BEBIDA';   // fica com a copa, a não ser que a opção esteja marcada
+function cats(t) {
+  const out = [];
+  for (const part of N(t).split(/\s*[,;]\s*|\s+E\s+|\s+OU\s+|\s*\+\s*/)) {
+    if (/^(SEM|NAO)\b/.test(part)) continue;
+    if (PF.test(part)) { if (!out.includes('CREME / PAPA DE FRUTA')) out.push('CREME / PAPA DE FRUTA'); continue; }
+    for (const [k, rx] of CATS) if (rx.test(part) && !out.includes(k)) out.push(k);
+  }
+  return out;
+}
+const comFrutas = () => !!$('lanFrutas')?.checked;
+const util = cs => comFrutas() ? cs : cs.filter(c => !LEVE(c));
+// categoria do pedido: a primeira preparação citada ("vitamina ou iogurte com whey" = vitamina)
+const catDe = prep => util(cats(prep))[0] || 'OUTRA PREPARAÇÃO';
+const REQ = /\b(ENVIAR|MANDAR|SERVIR|OFERECER|OFERTAR|ACRESCENTAR|INCLUIR|SUBSTITUIR|TROCAR|SOMENTE|APENAS|PREFERE|PREFERENCIA|PREF|ACEITA|LANCHE|MERENDA|TARDE)\b/;
+
+// separa o que o mapa diz para o lanche; o que é geral nunca é descartado
+function doMapa(b) {
+  const r = { prep: [], aten: b.alergias.filter(a => isFood(a.texto)).map(a => 'ALERGIA A ' + a.texto), info: [], chama: false };
+  for (const sec of ['copeira', 'pref', 'bloq']) for (const linha of b[sec]) {
+    const m = N(linha).match(REF), meu = m && /^(LANCHE|MERENDA)/.test(m[1]);
+    if (m && !meu) continue;
+    const t = limpa(m ? linha.replace(/^[^-:]*[-:]\s*/, '') : linha).replace(/^\s*PREF(ER[ÊE]NCIA)?\.?\s*:?\s*/i, ''); if (!t) continue;
+    const nt = N(t);
+    if (/^(SEM|NAO|BLOQ|ALERG|INTOLER|EVITAR|RESTRI|EXCETO|RETIRAR)/.test(nt) || /\bNAO (ENVIAR|MANDAR|SERVIR|OFERECER|OFERTAR)\b/.test(nt)) { r.aten.push(t); continue; }
+    const cs = cats(t), us = util(cs);
+    const explicito = meu || /\b(LANCHE|MERENDA|TARDE)\b/.test(nt);
+    const pede = sec === 'pref' || explicito || REQ.test(nt);
+    if (pede && (us.length || (explicito && !cs.length))) { r.prep.push(t.replace(/^(enviar|mandar|servir|ofertar|oferecer)\s*:?\s+/i, '')); r.chama = true; }
+    else if (sec === 'bloq' && NEG.test(nt)) r.aten.push(t);
+    else r.info.push(t);
+  }
+  // DM e lactose: avisa no próprio pedido
+  const d = E.parseDiet(b.dieta || ''), all = N(r.prep.join(' ')), cs = cats(all), suf = [];
+  if (r.prep.length && d.mods.has('DM') && cs.some(c => ['VITAMINA', 'MINGAU', 'IOGURTE', 'CREME / PAPA DE FRUTA', 'FRUTA', 'SUPLEMENTO', 'BEBIDA', 'GELATINA / PUDIM', 'BOLO / BISCOITO'].includes(c)) && !/ACUCAR|ADOCANTE|DIET|ZERO/.test(all)) suf.push('SEM AÇÚCAR');
+  if (r.prep.length && (d.mods.has('APLV') || d.mods.has('SEM_LACTOSE')) && cs.some(c => ['VITAMINA', 'MINGAU', 'IOGURTE', 'BEBIDA'].includes(c)) && !/LACTOSE|VEGETAL|SOJA|APLV/.test(all)) suf.push(d.mods.has('APLV') ? 'SEM LEITE DE VACA (APLV)' : 'SEM LACTOSE');
+  const prep = r.prep.join(' + ') + (suf.length ? ' - ' + suf.join(' / ') : '');
+  r.aten = r.aten.map(t => t.replace(/^BLOQ(UEIO)?S?\.?\s*:?\s*/i, 'SEM '));
+  return { prep, aten: [...new Set(r.aten)].join(' / '), info: r.info.join(' / '), chama: r.chama, dl: b.dieta ? E.dietLabel(d) : '' };
+}
+function jejum15(b) {
+  if (!b.jejum) return false;
+  const d = s => { const m = s.match(/(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d)/); return m && new Date(+m[3], m[2] - 1, +m[1], +m[4], +m[5]); };
+  const [y, m, dd] = S.date.split('-').map(Number), t = new Date(y, m - 1, dd, 15), i = d(b.jejum.ini), f = d(b.jejum.fim);
+  return !!(i && f && t >= i && t <= f);
+}
+
+let W = {}, atual = '', docs = {}, preps = ['Vitamina de fruta', 'Mingau'], ligado = false, erro = '';
+const idDoc = (sl, data = S.date) => data + '_' + sl;
+const enviado = (sl, data = S.date) => docs[idDoc(sl, data)] || null;
+function andar(nome) {
+  const sl = slug(nome);
+  if (!W[sl]) { const e = enviado(sl); W[sl] = { sl, andar: nome, beds: {}, itens: e ? structuredClone(e.itens) : {}, rem: {}, sujo: false, aviso: '' }; }
+  return W[sl];
+}
+function recebeMapa(f) {
+  const w = andar(f.andar), [y, m, d] = S.date.split('-');
+  w.mapa = f; w.beds = {}; w.aviso = f.referencia && f.referencia !== `${d}/${m}/${y}` ? 'mapa de ' + f.referencia : '';
+  for (const b of f.beds) {
+    const x = doMapa(b); w.beds[b.leito] = { ...x, dieta: b.dieta || '', jejum: jejum15(b) };
+    if (x.chama && !w.beds[b.leito].jejum && !w.itens[b.leito] && !w.rem[b.leito]) { w.itens[b.leito] = { prep: x.prep, aten: x.aten, dieta: x.dl || b.dieta || '', auto: x.prep }; w.sujo = true; }
+  }
+  atual ||= w.sl;
+}
+const outros = () => [...S.floors, ...S.ped.floors].filter(f => !Object.keys(W[slug(f.andar)]?.beds || {}).length);
+const lista = w => Object.keys(w.itens).sort(ord);
+const cheios = w => lista(w).filter(l => w.itens[l].prep.trim());
+
+function cartao(w, l) {
+  const i = w.itens[l], b = w.beds[l] || {};
+  return `<div class="sp"><button class="x" data-lrem="${esc(l)}">Tirar</button><header><span class="bed">${esc(l)}</span>${b.jejum ? '<span class="tag w">em jejum às 15h</span>' : ''}<span class="hint" style="margin:0">${esc(i.dieta)}</span></header>
+    <label>Preparação<textarea data-lp="${esc(l)}" rows="2" maxlength="300" placeholder="O que esse leito recebe">${esc(i.prep)}</textarea></label>
+    <div class="chips">${preps.map((p, k) => `<button class="chip" data-lchip="${esc(l)}" data-k="${k}">${esc(p)}</button>`).join('')}</div>
+    <div class="bl"><b>ATENÇÃO</b><textarea data-la="${esc(l)}" rows="2" maxlength="600" aria-label="Atenção do leito ${esc(l)}" placeholder="Alergia ou bloqueio">${esc(i.aten)}</textarea></div>
+    ${b.info ? `<p class="hint">No mapa: ${esc(b.info)}</p>` : ''}</div>`;
+}
+function resumoCozinha() {
+  const g = {}; Object.values(W).forEach(w => cheios(w).forEach(l => { const k = N(w.itens[l].prep); (g[k] ??= { n: w.itens[l].prep.trim(), l: [] }).l.push([l, w.itens[l].aten.trim()]); }));
+  return Object.values(g).sort((a, b) => b.l.length - a.l.length);
+}
+const contaCats = (w) => { const c = {}; cheios(w).forEach(l => { const k = catDe(w.itens[l].prep); c[k] = (c[k] || 0) + 1; }); return c; };
+const catsTxt = c => Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(' · ');
+function textoCozinha() {
+  const ws = Object.values(W).filter(w => cheios(w).length).sort((a, b) => ord(a.andar, b.andar)), tot = {};
+  const L = [`LANCHE DA TARDE - PREPARAÇÕES DIFERENTES - ${br(S.date)}`, ''];
+  for (const w of ws) {
+    const c = contaCats(w); Object.entries(c).forEach(([k, v]) => tot[k] = (tot[k] || 0) + v);
+    L.push(`${w.andar.toUpperCase()} (${cheios(w).length}): ${catsTxt(c)}`);
+    cheios(w).forEach(l => { const i = w.itens[l]; L.push(`   ${l}${i.dieta ? ' - ' + i.dieta : ''}: ${i.prep.trim().toUpperCase()}${i.aten.trim() ? ' - ATENÇÃO: ' + i.aten.trim().toUpperCase() : ''}`); });
+    L.push('');
+  }
+  L.push(`TOTAL: ${catsTxt(tot)}`);
+  return L.join('\n');
+}
+// a preparação cita algo que está em ATENÇÃO? ("SEM LACTOSE" na preparação não conta)
+function conflito(prep, aten) {
+  const pal = t => N(t).replace(/[^A-Z ]+/g, ' ').split(' ').filter(p => p.length > 3 && !/^(ALERGIA|ENVIAR|LANCHE|TARDE|APENAS|SOMENTE|PARA|COMO|DIETA|SUCO|VITAMINA|MINGAU)$/.test(p)).map(p => p.replace(/S$/, ''));
+  const a = new Set(pal(aten)); return pal(N(prep).replace(/\bSEM \w+/g, ' ')).some(p => a.has(p));
+}
+function estado() {
+  const w = W[atual], n = Object.values(W).reduce((s, x) => s + cheios(x).length, 0);
+  document.querySelectorAll('#lanAnd [data-land]').forEach(b => { const x = W[b.dataset.land]; b.querySelector('i').textContent = `${lista(x).length}${x.sujo ? ', falta enviar' : enviado(x.sl) ? ', enviado' : ''}`; });
+  if (w) {
+    const falta = lista(w).filter(l => !w.itens[l].prep.trim()), e = enviado(w.sl);
+    const bate = lista(w).filter(l => conflito(w.itens[l].prep, w.itens[l].aten));
+    $('lanEnv').textContent = `Enviar ${w.andar} para a copeira`; $('lanEnv').disabled = !w.sujo;
+    $('lanMsg').textContent = erro || [bate.length ? `Confira: a preparação cita um alimento que está em ATENÇÃO: ${bate.join(', ')}.` : '', falta.length ? `Sem preparação escrita, não vai para a copeira: ${falta.join(', ')}.` : '', w.sujo ? (e ? 'Há mudanças que a copeira ainda não vê.' : 'A copeira ainda não vê este andar.') : e ? `Enviado às ${hora(e.at)}.` : ''].filter(Boolean).join(' ');
+  }
+  $('lanRes').hidden = !n; $('lanTot').textContent = n ? textoCozinha() : '';
+}
+function tela() {
+  const o = outros(), sls = Object.values(W).sort((a, b) => ord(a.andar, b.andar)), w = W[atual] || sls[0]; atual = w?.sl || '';
+  $('lanUsar').hidden = !o.length; $('lanUsar').textContent = o.length === 1 ? 'Usar o mapa já enviado na contagem' : `Usar os ${o.length} mapas já enviados na contagem`;
+  $('lanPasso2').hidden = !w; if (!w) return estado();
+  $('lanAnd').innerHTML = sls.map(x => `<button class="chip" data-land="${x.sl}" aria-pressed="${x === w}">${esc(x.andar)} <i></i></button>`).join('');
+  const livres = Object.keys(w.beds).filter(l => !w.itens[l]).sort(ord), jj = Object.keys(w.beds).filter(l => w.beds[l].jejum).sort(ord);
+  $('lanAviso').textContent = [cheios(w).length && `Neste andar: ${catsTxt(contaCats(w))}.`, w.aviso && `Confira a data: ${w.aviso}.`, jj.length && `Em jejum às 15h: ${jj.join(', ')}.`].filter(Boolean).join(' ');
+  $('lanCards').innerHTML = lista(w).map(l => cartao(w, l)).join('') || '<p class="hint">Nenhum pedido especial neste andar. Adicione um leito abaixo.</p>';
+  $('lanLeitos').innerHTML = livres.map(l => `<button class="chip" data-ladd="${esc(l)}">+ ${esc(l)}</button>`).join('');
+  estado();
+}
+const mexe = w => { w.sujo = true; erro = ''; estado(); };
+function poe(l) { const w = W[atual], b = w.beds[l] || {}; delete w.rem[l]; w.itens[l] ||= { prep: b.prep || '', aten: b.aten || '', dieta: b.dieta || '' }; w.sujo = true; erro = ''; tela(); document.querySelector(`[data-lp="${CSS.escape(l)}"]`)?.focus(); }
+
+$('lanFile').onchange = async e => {
+  const fs = [...e.target.files], ruim = []; e.target.value = '';
+  for (const f of fs) { $('lanLer').textContent = 'Lendo ' + f.name + '…';
+    try { const r = await readPdfMap(f); if (!r.beds.length) ruim.push(f.name + ' (sem leitos)'); else recebeMapa({ andar: r.andar || f.name.replace(/\.pdf$/i, ''), referencia: r.referencia, beds: r.beds }); }
+    catch { ruim.push(f.name); } }
+  $('lanLer').textContent = ruim.length ? `Não consegui ler: ${ruim.join(', ')}. Confira se é o "Controle Dietoterápico - Copeira".` : ''; tela();
+};
+if ($('lanFrutas')) $('lanFrutas').onchange = () => {
+  for (const w of Object.values(W)) {
+    if (!w.mapa) continue;
+    for (const l of Object.keys(w.itens)) if (w.itens[l].auto != null && w.itens[l].prep === w.itens[l].auto) delete w.itens[l];
+    recebeMapa(w.mapa);
+  }
+  tela();
+};
+$('lanUsar').onclick = () => { outros().forEach(recebeMapa); tela(); };
+$('lanNovoAnd').onsubmit = e => { e.preventDefault(); const v = $('lanAndNome').value.trim(); if (!v) return; atual = andar(v.slice(0, 40)).sl; $('lanAndNome').value = ''; tela(); };
+$('lanNovo').onsubmit = e => { e.preventDefault(); const l = N($('lanLeito').value).slice(0, 12); $('lanLeito').value = ''; if (l) poe(l); };
+$('v-lanche').addEventListener('click', e => {
+  const b = e.target.closest('button'), d = b?.dataset, w = W[atual]; if (!d) return;
+  if (d.land) { atual = d.land; erro = ''; tela(); }
+  else if (d.ladd) poe(d.ladd);
+  else if (d.lrem) { delete w.itens[d.lrem]; w.rem[d.lrem] = 1; w.sujo = true; tela(); }
+  else if (d.lchip) { const i = w.itens[d.lchip], p = preps[+d.k]; i.prep = i.prep.trim() ? i.prep.trim() + ' + ' + p : p; b.closest('.sp').querySelector('[data-lp]').value = i.prep; mexe(w); }
+});
+$('v-lanche').addEventListener('input', e => { const d = e.target.dataset, w = W[atual]; if (d.lp) w.itens[d.lp].prep = e.target.value; else if (d.la) w.itens[d.la].aten = e.target.value; else return; mexe(w); });
+
+$('lanEnv').onclick = async () => {
+  const w = W[atual], db = getDb(), data = S.date, id = idDoc(w.sl, data);
+  if (!db) { erro = 'Sem conexão com a equipe: não foi enviado. Entre com sua conta Claude e tente de novo.'; return estado(); }
+  $('lanEnv').disabled = true; $('lanMsg').textContent = 'Enviando…';
+  const foto = JSON.stringify([w.itens, w.rem]);
+  try {
+    // junta com o que outra nutricionista já tenha enviado para o mesmo andar
+    const s = await db.doc('lanche/' + id).get(), velho = s.exists ? s.data() : null, agora = Date.now(), itens = {};
+    for (const [l, i] of Object.entries(velho?.itens || {})) if (!w.rem[l] && !w.itens[l]) itens[l] = { ...i };
+    for (const l of cheios(w)) { const i = w.itens[l], a = velho?.itens?.[l], n = { prep: i.prep.trim(), aten: i.aten.trim(), dieta: i.dieta || '' };
+      n.mudou = !velho ? 0 : a && a.prep === n.prep && a.aten === n.aten ? a.mudou || 0 : agora; itens[l] = n; }
+    const doc = { andar: w.andar, data, at: agora, itens };
+    await db.doc('lanche/' + id).set(doc); docs[id] = doc;
+    if (JSON.stringify([w.itens, w.rem]) === foto) { w.sujo = false; w.rem = {}; for (const l in itens) w.itens[l] ||= { ...itens[l] }; }
+    const novas = Object.values(itens).map(i => i.prep).filter(p => p.length <= 40 && !p.includes('+') && !preps.some(q => N(q) === N(p)));
+    if (novas.length) { preps = [...preps, ...new Set(novas)].slice(-8); db.doc('config/lanche').set({ preps }).catch(() => {}); }
+    const corte = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+    for (const k in docs) if (docs[k].data < corte) db.doc('lanche/' + k).delete().catch(() => {});
+    erro = ''; tela();
+  } catch { erro = 'Não foi enviado. Seu acesso pode ser só de leitura.'; estado(); }
+};
+$('lanCop').onclick = e => copyText(textoCozinha(), e.target);
+$('lanLink').onclick = e => copyText('https://claude.ai/artifact/ByvEf57qCtWhpcBJq56VU7#copeira', e.target);
+$('lanXls').onclick = async () => {
+  const m = $('lanXmsg'); m.textContent = 'Montando…';
+  try {
+    await needExcelJS(); const wb = new ExcelJS.Workbook(), usado = new Set(), li = { style: 'thin', color: { argb: 'FF999999' } }, bx = { top: li, left: li, bottom: li, right: li };
+    { const rs = wb.addWorksheet('Resumo'); usado.add('resumo'); [34, 70].forEach((v, i) => rs.getColumn(i + 1).width = v);
+      rs.mergeCells('A1:B1'); rs.getCell('A1').value = `LANCHE DA TARDE - PREPARAÇÕES DIFERENTES - ${br(S.date)}`; rs.getCell('A1').font = { bold: true, size: 14 }; rs.addRow([]);
+      rs.addRow(['ANDAR', 'PREPARAÇÕES']).eachCell(c => { c.font = { bold: true }; c.border = bx; });
+      const tot = {};
+      for (const w of Object.values(W).filter(x => cheios(x).length).sort((a, b) => ord(a.andar, b.andar))) { const c = contaCats(w); Object.entries(c).forEach(([k, v]) => tot[k] = (tot[k] || 0) + v); const r = rs.addRow([`${w.andar} (${cheios(w).length})`, catsTxt(c)]); r.eachCell(c => { c.border = bx; c.alignment = { wrapText: true, vertical: 'middle' }; }); r.getCell(1).font = { bold: true }; }
+      const r = rs.addRow(['TOTAL', catsTxt(tot)]); r.eachCell(c => { c.border = bx; c.font = { bold: true }; c.alignment = { wrapText: true }; });
+      rs.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }; }
+    for (const w of Object.values(W).filter(x => cheios(x).length).sort((a, b) => ord(a.andar, b.andar))) {
+      let nm = w.andar.replace(/[\\/?*[\]:']/g, ' ').trim().slice(0, 27) || 'Andar', k = 2; const b0 = nm; while (usado.has(nm.toLowerCase())) nm = `${b0} ${k++}`; usado.add(nm.toLowerCase());
+      const ws = wb.addWorksheet(nm); [12, 48, 48, 12].forEach((v, i) => ws.getColumn(i + 1).width = v);
+      ws.mergeCells('A1:D1'); ws.getCell('A1').value = `LANCHE DA TARDE - ${w.andar.toUpperCase()} - ${br(S.date)}`; ws.getCell('A1').font = { bold: true, size: 16 };
+      ws.addRow([]); ws.addRow(['LEITO', 'PREPARAÇÃO', 'ATENÇÃO', 'ENTREGUE']).eachCell(c => { c.font = { bold: true }; c.border = bx; });
+      for (const l of cheios(w)) { const r = ws.addRow([l, w.itens[l].prep.trim(), w.itens[l].aten.trim(), '']); r.eachCell({ includeEmpty: true }, (c, i) => { c.border = bx; c.alignment = { wrapText: true, vertical: 'middle' }; c.font = i === 1 ? { bold: true, size: 16 } : i === 3 ? { bold: true, color: { argb: 'FFFF0000' } } : { size: 12 }; }); { const it = w.itens[l]; if (it.dieta) r.getCell(2).value = { richText: [{ text: it.dieta + ': ', font: { bold: true, size: 12, color: { argb: 'FF000000' } } }, { text: it.prep.trim(), font: { size: 12 } }] }; } r.height = Math.max(34, 17 * Math.ceil(Math.max(w.itens[l].prep.length, w.itens[l].aten.length) / 38)); }
+      ws.pageSetup = { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: .4, right: .4, top: .4, bottom: .4, header: .2, footer: .2 } };
+    }
+    await saveFile({ filename: `Lanche da tarde ${S.date.split('-').reverse().slice(0, 2).join('-')}.xlsx`, data: new Blob([await wb.xlsx.writeBuffer()]) }); m.textContent = 'Pronto: uma aba por andar.';
+  } catch (e) { m.textContent = e?.code === 'declined' ? 'Download cancelado.' : 'Não consegui baixar.'; }
+};
+
+// ---------- tela da copeira ----------
+let meu = ''; try { meu = localStorage.getItem('cd:andar') || ''; } catch {}
+function copeira() {
+  const hj = today(), D = Object.values(docs).filter(d => d.data === hj).sort((a, b) => ord(a.andar, b.andar)), d = D.find(x => slug(x.andar) === meu);
+  $('copData').textContent = 'Lanche da tarde, ' + br(hj);
+  $('copAnd').innerHTML = D.map(x => `<button data-cop="${slug(x.andar)}" aria-pressed="${x === d}">${esc(x.andar)}</button>`).join('');
+  if (!d) { $('copLista').innerHTML = `<p class="copm">${!ligado ? (erroLer || 'Carregando…') : !D.length ? 'A nutrição ainda não enviou os pedidos de hoje.' : meu && !d ? 'Seu andar ainda não foi enviado hoje. Se precisar, escolha outro acima.' : 'Escolha o seu andar.'}</p>`; return; }
+  const L = Object.keys(d.itens || {}).sort(ord);
+  $('copLista').innerHTML = `<p class="copm"><b>${L.length} ${L.length === 1 ? 'pedido especial' : 'pedidos especiais'}</b>, enviado às ${hora(d.at)}. Os outros leitos seguem o mapa.</p>` + L.map(l => { const i = d.itens[l]; return `<article class="copi"><strong>${esc(l)}</strong><div>${i.mudou ? `<span class="tag w">mudou às ${hora(i.mudou)}</span>` : ''}<p>${esc(i.prep)}</p>${i.aten ? `<p class="copa"><b>Atenção:</b> ${esc(i.aten)}</p>` : ''}${i.dieta ? `<small>${esc(i.dieta)}</small>` : ''}</div></article>`; }).join('');
+}
+$('copAnd').onclick = e => { const b = e.target.closest('[data-cop]'); if (b) { meu = b.dataset.cop; try { localStorage.setItem('cd:andar', meu); } catch {} copeira(); } };
+let dia = today(); setInterval(() => { if (dia !== today()) { dia = today(); copeira(); } }, 30000);
+
+// ---------- dados ----------
+let erroLer = '';
+$('dt').addEventListener('change', () => { W = {}; atual = ''; carrega(); });
+function carrega() { for (const k in docs) { const d = docs[k]; if (d.data !== S.date) continue; const sl = slug(d.andar); if (!W[sl]) andar(d.andar); else if (!W[sl].sujo) W[sl].itens = structuredClone(d.itens || {}); } if (!$('lanCards').contains(document.activeElement)) tela(); else estado(); }
+self.CD.liga = db => {
+  if (!db) { erroLer = 'Não consegui abrir os pedidos. Entre com sua conta Claude e abra de novo.'; return copeira(); }
+  db.collection('lanche').onSnapshot(s => { ligado = true; docs = {}; s.docs.forEach(d => { const v = d.data(); if (v?.andar && v.data) docs[d.id] = v; }); carrega(); copeira(); }, () => { erroLer = 'Não consegui abrir os pedidos. Confira a internet e abra de novo.'; copeira(); });
+  db.doc('config/lanche').get().then(s => { const p = s.exists && s.data().preps; if (Array.isArray(p) && p.length) { preps = p.map(String); if (!$('lanCards').contains(document.activeElement)) tela(); } }).catch(() => {});
+};
+self.CD.abre = v => { if (v === 'lanche' && !$('lanCards').contains(document.activeElement)) tela(); if (v === 'copeira') copeira(); };
+self.CD.abre(document.body.dataset.v); if (self.CD.pronto) self.CD.liga(getDb());
 }
 
 </script>
